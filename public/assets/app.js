@@ -1717,8 +1717,10 @@
         const h = String(o.height || 270);
         const styleAttr = o.style ? ` style="${escHtml(o.style)}"` : "";
         const isFirstHigh = Boolean(o.main) || (o.loading === "eager" && o.fetchpriority === "high");
-        const loading = isFirstHigh ? "eager" : "lazy";
-        const fpAttr = isFirstHigh ? ' fetchpriority="high"' : ' fetchpriority="low"';
+        const loading = isFirstHigh || o.loading === "eager" ? "eager" : "lazy";
+        const fpAttr = isFirstHigh
+          ? ' fetchpriority="high"'
+          : (o.fetchpriority === "low" || loading === "lazy" ? ' fetchpriority="low"' : "");
         if (m) {
           const jpgSrc = `assets/images/${m[1]}.jpg`;
           const webpSrc = `assets/images/opt/${m[1]}-640.webp`;
@@ -5271,16 +5273,17 @@
           : "";
         const readingTimeLabel = getArticleReadingTimeNumericLabel(article.body);
         const staggerDelay = Math.min(index, 7) * 40;
-        const motionClass = isPageSwap ? "article-vcard--enter" : "reveal";
+        const isFirstCard = !isPageSwap && index === 0;
+        const isAboveFold = !isPageSwap && index < 4;
+        const motionClass = isPageSwap ? "article-vcard--enter" : (isAboveFold ? "" : "reveal");
         const motionStyle = isPageSwap
           ? `style="--enter-delay:${staggerDelay}ms"`
-          : `style="transition-delay:${staggerDelay}ms"`;
+          : (isAboveFold ? "" : `style="transition-delay:${staggerDelay}ms"`);
 
-        const isFirstCard = !isPageSwap && index === 0;
         return `
-          <a href="${escHtml(route)}" class="article-vcard ${motionClass}" ${motionStyle}>
+          <a href="${escHtml(route)}" class="article-vcard${motionClass ? ` ${motionClass}` : ""}"${motionStyle ? ` ${motionStyle}` : ""}>
             <div class="article-vcard-media">
-              ${blogImg(article.thumb, article.title, { fallback: resolvedFallback, loading: isFirstCard ? "eager" : "lazy", fetchpriority: isFirstCard ? "high" : "low" })}
+              ${blogImg(article.thumb, article.title, { fallback: resolvedFallback, loading: isAboveFold ? "eager" : "lazy", fetchpriority: isFirstCard ? "high" : (isAboveFold ? "" : "low") })}
               ${badgeHtml}
             </div>
             <div class="article-vcard-body">
