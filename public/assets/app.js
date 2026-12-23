@@ -256,31 +256,17 @@
         return extractYouTubeThumbId(pl.realCover || pl.cover || pl.thumb || "");
       }
 
-      function getYouTubeThumbUrl(videoId) {
+      function ytThumbUrl(videoId, variant) {
         const id = extractYouTubeVideoId(videoId);
-        return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : "";
+        if (!id) return "";
+        const enc = encodeURIComponent(id);
+        if (variant === "maxres.jpg") return `https://i.ytimg.com/vi/${enc}/maxresdefault.jpg`;
+        if (variant === "mq.webp") return `https://i.ytimg.com/vi_webp/${enc}/mqdefault.webp`;
+        if (variant === "mq.jpg") return `https://i.ytimg.com/vi/${enc}/mqdefault.jpg`;
+        return `https://i.ytimg.com/vi_webp/${enc}/maxresdefault.webp`;
       }
 
-      function toYouTubeMqThumb(url) {
-        const id = extractYouTubeThumbId(url);
-        return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : url;
-      }
-
-      function getYouTubeThumbSrcset() {
-        return "";
-      }
-
-      function toYouTubeHdThumb(url) {
-        const id = extractYouTubeThumbId(url);
-        return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : url;
-      }
-
-      function toYouTubeFallbackThumb(url) {
-        const id = extractYouTubeThumbId(url);
-        return id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg` : "";
-      }
-
-      function buildThumbFallbackChain(source, localCover, placeholder, ladder) {
+      function ytThumbChain(videoId, small, localCover, placeholder) {
         const safeLocal = (u) => typeof normalizeLocalImg === "function" ? normalizeLocalImg(u) : (typeof u === "string" && u && !/^(?:data:|blob:|https?:\/\/|\/\/|\/)/i.test(u) ? "/" + u : u);
         const chain = [];
         const add = (u) => {
@@ -288,22 +274,28 @@
           const clean = safeLocal(u.trim());
           if (clean && !chain.includes(clean)) chain.push(clean);
         };
-        const ytId = extractYouTubeVideoId(source);
-        const steps = Array.isArray(ladder) && ladder.length ? ladder : YOUTUBE_THUMB_FALLBACK_LADDER;
-        if (ytId) {
-          const enc = encodeURIComponent(ytId);
-          steps.forEach((step) => add(`https://i.ytimg.com/vi/${enc}/${/\.(webp|jpg)$/i.test(step) ? step : step + ".jpg"}`));
+        const id = extractYouTubeVideoId(videoId);
+        if (id) {
+          if (small) {
+            add(ytThumbUrl(id, "mq.webp"));
+            add(ytThumbUrl(id, "mq.jpg"));
+          } else {
+            add(ytThumbUrl(id, "maxres.webp"));
+            add(ytThumbUrl(id, "maxres.jpg"));
+            add(ytThumbUrl(id, "mq.jpg"));
+          }
         } else {
-          add(source);
+          add(videoId);
         }
         if (localCover) add(localCover);
         if (placeholder) add(placeholder);
         return chain;
       }
 
-      function renderYouTubeThumbImg(opts) {
+      function ytThumbImg(idOrUrl, alt, opts) {
         const o = opts || {};
-        const chain = buildThumbFallbackChain(o.source || o.src || "", o.localCover || "", o.fallback || "", o.ladder);
+        const small = Boolean(o.small);
+        const chain = ytThumbChain(idOrUrl || "", small, o.localCover || "", o.fallback || "");
         const primary = chain[0] || "";
         const rest = chain.slice(1);
         const isDataUri = typeof primary === "string" && primary.startsWith("data:");
@@ -312,14 +304,49 @@
         const w = o.width || 480;
         const h = o.height || 270;
         const loading = o.loading === "eager" ? "eager" : "lazy";
-        const useLazySwap = loading === "lazy" && !isDataUri && o.useDataSrc !== false;
+        const useLazySwap = loading === "lazy" && !isDataUri && Boolean(o.useDataSrc);
         const srcAttr = useLazySwap
           ? `src="${LAZY_IMG_PX}" data-src="${escHtml(primary)}"`
           : `src="${escHtml(primary)}"`;
         const chainAttr = rest.length ? ` data-fallback-chain="${escHtml(JSON.stringify(rest))}"` : "";
         const fbAttr = rest.length ? ` data-fallback-src="${escHtml(rest[0])}"` : "";
-        const fpAttr = o.fetchpriority ? ` fetchpriority="${escHtml(o.fetchpriority)}"` : "";
-        return `<img${clsAttr} ${srcAttr} alt="${escHtml(o.alt || "")}" width="${escHtml(String(w))}" height="${escHtml(String(h))}" loading="${loading}"${fpAttr} decoding="async" referrerpolicy="no-referrer"${styleAttr}${chainAttr}${fbAttr}>`;
+        const fpVal = loading === "eager"
+          ? (o.fetchpriority === "high" ? "high" : "")
+          : (o.fetchpriority || "low");
+        const fpAttr = fpVal ? ` fetchpriority="${escHtml(fpVal)}"` : "";
+        return `<img${clsAttr} ${srcAttr} alt="${escHtml(alt || "")}" width="${escHtml(String(w))}" height="${escHtml(String(h))}" loading="${loading}"${fpAttr} decoding="async" referrerpolicy="no-referrer"${styleAttr}${chainAttr}${fbAttr}>`;
+      }
+
+      function getYouTubeThumbUrl(videoId) {
+        return ytThumbUrl(videoId, "maxres.webp");
+      }
+
+      function toYouTubeMqThumb(url) {
+        const id = extractYouTubeThumbId(url);
+        return id ? ytThumbUrl(id, "mq.webp") : url;
+      }
+
+      function getYouTubeThumbSrcset() {
+        return "";
+      }
+
+      function toYouTubeHdThumb(url) {
+        const id = extractYouTubeThumbId(url);
+        return id ? ytThumbUrl(id, "maxres.webp") : url;
+      }
+
+      function toYouTubeFallbackThumb(url) {
+        const id = extractYouTubeThumbId(url);
+        return id ? ytThumbUrl(id, "mq.jpg") : "";
+      }
+
+      function buildThumbFallbackChain(source, localCover, placeholder) {
+        return ytThumbChain(source, false, localCover, placeholder);
+      }
+
+      function renderYouTubeThumbImg(opts) {
+        const o = opts || {};
+        return ytThumbImg(o.source || o.src || "", o.alt || "", o);
       }
 
       const khutbaPlaceholderExcerpt = "الحمد لله رب العالمين، والصلاة والسلام على نبينا محمد وعلى آله وصحبه أجمعين. نتناول في خطبة هذا اليوم موضوعًا مهمًّا من موضوعات حياتنا، ونسأل الله أن ينفعنا بما نسمع...";
@@ -1035,8 +1062,8 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5LeYQBYI5TkIzeUPMJ6XMQR",
           videos: [
-            { order: 1, videoId: "3ym9Awqw_Do", isShort: true, title: 'الذين هم عن صلاتهم ساهون " سورة الماعون "', publishedAt: "2023-11-29T14:25:36+00:00", thumbnail: "https://i.ytimg.com/vi/3ym9Awqw_Do/hqdefault.jpg" },
-            { order: 2, videoId: "NShN3EeTRhQ", isShort: true, title: 'آية الكرسي " سيدة آيات القرآن "', publishedAt: "2023-12-17T16:27:14+00:00", thumbnail: "https://i.ytimg.com/vi/NShN3EeTRhQ/hqdefault.jpg" }
+            { order: 1, videoId: "3ym9Awqw_Do", isShort: true, title: 'الذين هم عن صلاتهم ساهون " سورة الماعون "', publishedAt: "2023-11-29T14:25:36+00:00", thumbnail: ytThumbUrl("3ym9Awqw_Do") },
+            { order: 2, videoId: "NShN3EeTRhQ", isShort: true, title: 'آية الكرسي " سيدة آيات القرآن "', publishedAt: "2023-12-17T16:27:14+00:00", thumbnail: ytThumbUrl("NShN3EeTRhQ") }
           ]
         };
         const ALSHAFEI_PLAYLIST = {
@@ -1045,10 +1072,10 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5KwopQVVTK9LDHTU5Uw--BT",
           videos: [
-            { order: 1, videoId: "_vr243ppBpU", title: "سيرة الامام الشافعى", publishedAt: "2023-04-04T10:25:16+00:00", thumbnail: "https://i.ytimg.com/vi/_vr243ppBpU/hqdefault.jpg" },
-            { order: 2, videoId: "2z93-3KVANA", title: "الإمام الشافعى", publishedAt: "2023-04-08T13:39:24+00:00", thumbnail: "https://i.ytimg.com/vi/2z93-3KVANA/hqdefault.jpg" },
-            { order: 3, videoId: "xKDPlMzpDME", title: "سيرة الإمام الشافعى", publishedAt: "2023-04-08T13:40:10+00:00", thumbnail: "https://i.ytimg.com/vi/xKDPlMzpDME/hqdefault.jpg" },
-            { order: 4, videoId: "WVbdLDay2SE", title: "مناظرات الإمام الشافعى", publishedAt: "2023-04-09T11:05:31+00:00", thumbnail: "https://i.ytimg.com/vi/WVbdLDay2SE/hqdefault.jpg" }
+            { order: 1, videoId: "_vr243ppBpU", title: "سيرة الامام الشافعى", publishedAt: "2023-04-04T10:25:16+00:00", thumbnail: ytThumbUrl("_vr243ppBpU") },
+            { order: 2, videoId: "2z93-3KVANA", title: "الإمام الشافعى", publishedAt: "2023-04-08T13:39:24+00:00", thumbnail: ytThumbUrl("2z93-3KVANA") },
+            { order: 3, videoId: "xKDPlMzpDME", title: "سيرة الإمام الشافعى", publishedAt: "2023-04-08T13:40:10+00:00", thumbnail: ytThumbUrl("xKDPlMzpDME") },
+            { order: 4, videoId: "WVbdLDay2SE", title: "مناظرات الإمام الشافعى", publishedAt: "2023-04-09T11:05:31+00:00", thumbnail: ytThumbUrl("WVbdLDay2SE") }
           ]
         };
         const REHLA_ALNABI_PLAYLIST = {
@@ -1058,13 +1085,13 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5Ku8D7ev7qjxgRcOjIR6k75",
           videos: [
-            { order: 1, videoId: "2qTlSyDMsys", title: "وصلاة فى مسجدى هذا ب الف صلاة فيما سواه", publishedAt: "2021-12-17T16:19:35+00:00", thumbnail: "https://i.ytimg.com/vi/2qTlSyDMsys/hqdefault.jpg" },
-            { order: 2, videoId: "WXYFYUIet7Q", title: "نبينا الاكرم صلى الله عليه وسلم", publishedAt: "2021-12-17T17:17:13+00:00", thumbnail: "https://i.ytimg.com/vi/WXYFYUIet7Q/hqdefault.jpg" },
-            { order: 3, videoId: "36431NGboh0", title: "ثلاث جمادات تنتقل من دنيانا الى الجنه منهم جبل احد", publishedAt: "2021-12-18T10:06:28+00:00", thumbnail: "https://i.ytimg.com/vi/36431NGboh0/hqdefault.jpg" },
-            { order: 4, videoId: "X3i7_3PzpaI", title: "ركعتين فى قباء كعمره", publishedAt: "2021-12-18T04:24:38+00:00", thumbnail: "https://i.ytimg.com/vi/X3i7_3PzpaI/hqdefault.jpg" },
-            { order: 5, videoId: "hqndqkKKpTw", title: "انا اول شافع صلى الله عليه وسلم", publishedAt: "2021-12-23T14:27:41+00:00", thumbnail: "https://i.ytimg.com/vi/hqndqkKKpTw/hqdefault.jpg" },
-            { order: 6, videoId: "vA7AVQSSX70", title: "الرسول هيتجوز السيده مريم واسيه امراة فرعون ؟؟؟؟؟؟.", publishedAt: "2022-01-18T17:14:41+00:00", thumbnail: "https://i.ytimg.com/vi/vA7AVQSSX70/hqdefault.jpg" },
-            { order: 7, videoId: "8ItctDlZuwE", title: "اشتاق الينا رسول الله!!!!!", publishedAt: "2022-02-09T05:25:46+00:00", thumbnail: "https://i.ytimg.com/vi/8ItctDlZuwE/hqdefault.jpg" }
+            { order: 1, videoId: "2qTlSyDMsys", title: "وصلاة فى مسجدى هذا ب الف صلاة فيما سواه", publishedAt: "2021-12-17T16:19:35+00:00", thumbnail: ytThumbUrl("2qTlSyDMsys") },
+            { order: 2, videoId: "WXYFYUIet7Q", title: "نبينا الاكرم صلى الله عليه وسلم", publishedAt: "2021-12-17T17:17:13+00:00", thumbnail: ytThumbUrl("WXYFYUIet7Q") },
+            { order: 3, videoId: "36431NGboh0", title: "ثلاث جمادات تنتقل من دنيانا الى الجنه منهم جبل احد", publishedAt: "2021-12-18T10:06:28+00:00", thumbnail: ytThumbUrl("36431NGboh0") },
+            { order: 4, videoId: "X3i7_3PzpaI", title: "ركعتين فى قباء كعمره", publishedAt: "2021-12-18T04:24:38+00:00", thumbnail: ytThumbUrl("X3i7_3PzpaI") },
+            { order: 5, videoId: "hqndqkKKpTw", title: "انا اول شافع صلى الله عليه وسلم", publishedAt: "2021-12-23T14:27:41+00:00", thumbnail: ytThumbUrl("hqndqkKKpTw") },
+            { order: 6, videoId: "vA7AVQSSX70", title: "الرسول هيتجوز السيده مريم واسيه امراة فرعون ؟؟؟؟؟؟.", publishedAt: "2022-01-18T17:14:41+00:00", thumbnail: ytThumbUrl("vA7AVQSSX70") },
+            { order: 7, videoId: "8ItctDlZuwE", title: "اشتاق الينا رسول الله!!!!!", publishedAt: "2022-02-09T05:25:46+00:00", thumbnail: ytThumbUrl("8ItctDlZuwE") }
           ]
         };
         const BEDAYAT_ALWAHY_PLAYLIST = {
@@ -1074,11 +1101,11 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5JiSiKCuOErClclky0zjiHM",
           videos: [
-            { order: 1, videoId: "EyhHF4JgNtM", title: "اول ما بدئ به رسول الله من الوحى", publishedAt: "2021-12-20T18:16:01+00:00", thumbnail: "https://i.ytimg.com/vi/EyhHF4JgNtM/hqdefault.jpg" },
-            { order: 2, videoId: "1e32VRAn-TU", title: "حول الكعبه ٣٦٠ صنما ماذا فعل الرسول بهم", publishedAt: "2021-12-21T05:37:14+00:00", thumbnail: "https://i.ytimg.com/vi/1e32VRAn-TU/hqdefault.jpg" },
-            { order: 3, videoId: "mStsZy8ViW0", title: "اول ايه جعلت نبينا الاكرم صلى الله عليه وسلم نبيا ؟؟", publishedAt: "2021-12-22T11:26:38+00:00", thumbnail: "https://i.ytimg.com/vi/mStsZy8ViW0/hqdefault.jpg" },
-            { order: 4, videoId: "t7znwEiZZGc", title: "تفاصيل مهمه حول الكعبه", publishedAt: "2021-12-21T20:36:09+00:00", thumbnail: "https://i.ytimg.com/vi/t7znwEiZZGc/hqdefault.jpg" },
-            { order: 5, videoId: "ZVyBkUnVvdw", title: "الاتفاق على قتل محمد فى حجر الكعبه !!!؟؟؟", publishedAt: "2022-01-23T18:48:45+00:00", thumbnail: "https://i.ytimg.com/vi/ZVyBkUnVvdw/hqdefault.jpg" }
+            { order: 1, videoId: "EyhHF4JgNtM", title: "اول ما بدئ به رسول الله من الوحى", publishedAt: "2021-12-20T18:16:01+00:00", thumbnail: ytThumbUrl("EyhHF4JgNtM") },
+            { order: 2, videoId: "1e32VRAn-TU", title: "حول الكعبه ٣٦٠ صنما ماذا فعل الرسول بهم", publishedAt: "2021-12-21T05:37:14+00:00", thumbnail: ytThumbUrl("1e32VRAn-TU") },
+            { order: 3, videoId: "mStsZy8ViW0", title: "اول ايه جعلت نبينا الاكرم صلى الله عليه وسلم نبيا ؟؟", publishedAt: "2021-12-22T11:26:38+00:00", thumbnail: ytThumbUrl("mStsZy8ViW0") },
+            { order: 4, videoId: "t7znwEiZZGc", title: "تفاصيل مهمه حول الكعبه", publishedAt: "2021-12-21T20:36:09+00:00", thumbnail: ytThumbUrl("t7znwEiZZGc") },
+            { order: 5, videoId: "ZVyBkUnVvdw", title: "الاتفاق على قتل محمد فى حجر الكعبه !!!؟؟؟", publishedAt: "2022-01-23T18:48:45+00:00", thumbnail: ytThumbUrl("ZVyBkUnVvdw") }
           ]
         };
         const A3MAL_ALNAR_PLAYLIST = {
@@ -1087,9 +1114,9 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5J3TIJqVQBCHI_CJu9nudJT",
           videos: [
-            { order: 1, videoId: "K9yhTvfoSUw", title: "اعمال تدخل النار", publishedAt: "2022-12-18T14:04:09+00:00", thumbnail: "https://i.ytimg.com/vi/K9yhTvfoSUw/hqdefault.jpg" },
-            { order: 2, videoId: "DSykbC7-f3s", title: "اعمال تدخل النار الجزء الثاني", publishedAt: "2022-12-20T10:24:07+00:00", thumbnail: "https://i.ytimg.com/vi/DSykbC7-f3s/hqdefault.jpg" },
-            { order: 3, videoId: "XiE2sQn_c34", title: "اعمال تدخل النار الجزء الثالث", publishedAt: "2022-12-21T08:57:29+00:00", thumbnail: "https://i.ytimg.com/vi/XiE2sQn_c34/hqdefault.jpg" }
+            { order: 1, videoId: "K9yhTvfoSUw", title: "اعمال تدخل النار", publishedAt: "2022-12-18T14:04:09+00:00", thumbnail: ytThumbUrl("K9yhTvfoSUw") },
+            { order: 2, videoId: "DSykbC7-f3s", title: "اعمال تدخل النار الجزء الثاني", publishedAt: "2022-12-20T10:24:07+00:00", thumbnail: ytThumbUrl("DSykbC7-f3s") },
+            { order: 3, videoId: "XiE2sQn_c34", title: "اعمال تدخل النار الجزء الثالث", publishedAt: "2022-12-21T08:57:29+00:00", thumbnail: ytThumbUrl("XiE2sQn_c34") }
           ]
         };
         const A3MAL_ALJANNA_PLAYLIST = {
@@ -1098,8 +1125,8 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5Jafz-hRFjZ2RFTZRJyc564",
           videos: [
-            { order: 1, videoId: "qLKY_Hd6aTQ", title: "اعمال تدخل الجنة الجزء الاول", publishedAt: "2022-12-13T09:33:39+00:00", thumbnail: "https://i.ytimg.com/vi/qLKY_Hd6aTQ/hqdefault.jpg" },
-            { order: 2, videoId: "7ppL3YG3i2c", title: "اعمال تدخل الجنة الجزء الثاني", publishedAt: "2022-12-14T12:06:12+00:00", thumbnail: "https://i.ytimg.com/vi/7ppL3YG3i2c/hqdefault.jpg" }
+            { order: 1, videoId: "qLKY_Hd6aTQ", title: "اعمال تدخل الجنة الجزء الاول", publishedAt: "2022-12-13T09:33:39+00:00", thumbnail: ytThumbUrl("qLKY_Hd6aTQ") },
+            { order: 2, videoId: "7ppL3YG3i2c", title: "اعمال تدخل الجنة الجزء الثاني", publishedAt: "2022-12-14T12:06:12+00:00", thumbnail: ytThumbUrl("7ppL3YG3i2c") }
           ]
         };
         const UMMAHAT_PLAYLIST = {
@@ -1108,20 +1135,20 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5LHzci8vqrdXM3r77Hh2MF7",
           videos: [
-            { order: 1,  videoId: "YnbO2WUzATM", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-06T15:57:51+00:00", thumbnail: "https://i.ytimg.com/vi/YnbO2WUzATM/hqdefault.jpg" },
-            { order: 2,  videoId: "a5vJpIcidvM", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-04T12:42:39+00:00", thumbnail: "https://i.ytimg.com/vi/a5vJpIcidvM/hqdefault.jpg" },
-            { order: 3,  videoId: "JdYc4-VEAh4", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-07T09:22:36+00:00", thumbnail: "https://i.ytimg.com/vi/JdYc4-VEAh4/hqdefault.jpg" },
-            { order: 4,  videoId: "aw3UuzDWI7c", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-08T10:03:27+00:00", thumbnail: "https://i.ytimg.com/vi/aw3UuzDWI7c/hqdefault.jpg" },
-            { order: 5,  videoId: "oi130mOzdAg", title: "ام حبيبه رضي الله عنها", publishedAt: "2023-05-03T14:05:47+00:00", thumbnail: "https://i.ytimg.com/vi/oi130mOzdAg/hqdefault.jpg" },
-            { order: 6,  videoId: "S1fKLc-ua5Y", title: "صفية بنت حى رضى الله عنها", publishedAt: "2023-05-02T10:10:05+00:00", thumbnail: "https://i.ytimg.com/vi/S1fKLc-ua5Y/hqdefault.jpg" },
-            { order: 7,  videoId: "HUmFT1pVcp8", title: "جويرية بنت الحارث رضى الله عنها", publishedAt: "2023-05-01T16:34:43+00:00", thumbnail: "https://i.ytimg.com/vi/HUmFT1pVcp8/hqdefault.jpg" },
-            { order: 8,  videoId: "TByMnj6X2rQ", title: "زينب بنت جحش رضى الله عنها", publishedAt: "2023-04-30T10:46:33+00:00", thumbnail: "https://i.ytimg.com/vi/TByMnj6X2rQ/hqdefault.jpg" },
-            { order: 9,  videoId: "E2cPsGJRgjg", title: "ام سلمه رضى الله عنها", publishedAt: "2023-04-30T10:45:43+00:00", thumbnail: "https://i.ytimg.com/vi/E2cPsGJRgjg/hqdefault.jpg" },
-            { order: 10, videoId: "0EcWn-SU8M4", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-10T11:39:36+00:00", thumbnail: "https://i.ytimg.com/vi/0EcWn-SU8M4/hqdefault.jpg" },
-            { order: 11, videoId: "fkbOkt0YfEU", title: "ريحانة بنت زيد رضى الله عنها", publishedAt: "2023-05-14T12:47:10+00:00", thumbnail: "https://i.ytimg.com/vi/fkbOkt0YfEU/hqdefault.jpg" },
-            { order: 12, videoId: "PUsPX5ku_eU", title: "ميمونه بنت الحارث", publishedAt: "2023-05-11T08:36:01+00:00", thumbnail: "https://i.ytimg.com/vi/PUsPX5ku_eU/hqdefault.jpg" },
-            { order: 13, videoId: "z_n5Kz3tiyA", title: "ريحانه بنت زيد رضى الله عنها", publishedAt: "2023-05-16T02:19:54+00:00", thumbnail: "https://i.ytimg.com/vi/z_n5Kz3tiyA/hqdefault.jpg" },
-            { order: 14, videoId: "VH4Y7r2uvnY", title: "ماريه بنت شمعون ام المؤمنين رضي الله عنها", publishedAt: "2023-05-18T09:04:00+00:00", thumbnail: "https://i.ytimg.com/vi/VH4Y7r2uvnY/hqdefault.jpg" }
+            { order: 1,  videoId: "YnbO2WUzATM", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-06T15:57:51+00:00", thumbnail: ytThumbUrl("YnbO2WUzATM") },
+            { order: 2,  videoId: "a5vJpIcidvM", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-04T12:42:39+00:00", thumbnail: ytThumbUrl("a5vJpIcidvM") },
+            { order: 3,  videoId: "JdYc4-VEAh4", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-07T09:22:36+00:00", thumbnail: ytThumbUrl("JdYc4-VEAh4") },
+            { order: 4,  videoId: "aw3UuzDWI7c", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-08T10:03:27+00:00", thumbnail: ytThumbUrl("aw3UuzDWI7c") },
+            { order: 5,  videoId: "oi130mOzdAg", title: "ام حبيبه رضي الله عنها", publishedAt: "2023-05-03T14:05:47+00:00", thumbnail: ytThumbUrl("oi130mOzdAg") },
+            { order: 6,  videoId: "S1fKLc-ua5Y", title: "صفية بنت حى رضى الله عنها", publishedAt: "2023-05-02T10:10:05+00:00", thumbnail: ytThumbUrl("S1fKLc-ua5Y") },
+            { order: 7,  videoId: "HUmFT1pVcp8", title: "جويرية بنت الحارث رضى الله عنها", publishedAt: "2023-05-01T16:34:43+00:00", thumbnail: ytThumbUrl("HUmFT1pVcp8") },
+            { order: 8,  videoId: "TByMnj6X2rQ", title: "زينب بنت جحش رضى الله عنها", publishedAt: "2023-04-30T10:46:33+00:00", thumbnail: ytThumbUrl("TByMnj6X2rQ") },
+            { order: 9,  videoId: "E2cPsGJRgjg", title: "ام سلمه رضى الله عنها", publishedAt: "2023-04-30T10:45:43+00:00", thumbnail: ytThumbUrl("E2cPsGJRgjg") },
+            { order: 10, videoId: "0EcWn-SU8M4", title: "عائشة بنت ابى بكر رضي الله عنها", publishedAt: "2023-05-10T11:39:36+00:00", thumbnail: ytThumbUrl("0EcWn-SU8M4") },
+            { order: 11, videoId: "fkbOkt0YfEU", title: "ريحانة بنت زيد رضى الله عنها", publishedAt: "2023-05-14T12:47:10+00:00", thumbnail: ytThumbUrl("fkbOkt0YfEU") },
+            { order: 12, videoId: "PUsPX5ku_eU", title: "ميمونه بنت الحارث", publishedAt: "2023-05-11T08:36:01+00:00", thumbnail: ytThumbUrl("PUsPX5ku_eU") },
+            { order: 13, videoId: "z_n5Kz3tiyA", title: "ريحانه بنت زيد رضى الله عنها", publishedAt: "2023-05-16T02:19:54+00:00", thumbnail: ytThumbUrl("z_n5Kz3tiyA") },
+            { order: 14, videoId: "VH4Y7r2uvnY", title: "ماريه بنت شمعون ام المؤمنين رضي الله عنها", publishedAt: "2023-05-18T09:04:00+00:00", thumbnail: ytThumbUrl("VH4Y7r2uvnY") }
           ]
         };
         const UMRAH_PLAYLIST = {
@@ -1131,12 +1158,12 @@
           channel: "Owais Mansour",
           url: "https://www.youtube.com/playlist?list=PLZ6gN_bGkG5Llnx_m-1UIvWieeyepx3nO",
           videos: [
-            { order: 1, videoId: "4yRI_I4I1y8", title: "ما هو اساس السعى بين الصفا والمروه", duration: "6:54", publishedAt: "2021-12-19T22:50:29+00:00", thumbnail: "https://i.ytimg.com/vi/4yRI_I4I1y8/hqdefault.jpg" },
-            { order: 2, videoId: "B-rsphLAqMc", title: "الاحرام والطواف", duration: "5:08", publishedAt: "2021-12-19T17:13:13+00:00", thumbnail: "https://i.ytimg.com/vi/B-rsphLAqMc/hqdefault.jpg" },
-            { order: 3, videoId: "HXY9kmzqADo", title: "العمرة تنفى الفقر", duration: "4:49", publishedAt: "2021-12-19T01:54:10+00:00", thumbnail: "https://i.ytimg.com/vi/HXY9kmzqADo/hqdefault.jpg" },
-            { order: 4, videoId: "DySCiFMQ5X4", title: "اول من اعتمر فى الاسلام وعدد عمرات الرسول صلى الله عليه وسلم", duration: "2:44", publishedAt: "2021-12-18T15:58:26+00:00", thumbnail: "https://i.ytimg.com/vi/DySCiFMQ5X4/hqdefault.jpg" },
-            { order: 5, videoId: "X3i7_3PzpaI", title: "ركعتين فى قباء كعمره", duration: "2:10", publishedAt: "2021-12-18T04:24:38+00:00", thumbnail: "https://i.ytimg.com/vi/X3i7_3PzpaI/hqdefault.jpg" },
-            { order: 6, videoId: "t7znwEiZZGc", title: "تفاصيل مهمه حول الكعبه", duration: "8:35", publishedAt: "2021-12-21T20:36:09+00:00", thumbnail: "https://i.ytimg.com/vi/t7znwEiZZGc/hqdefault.jpg" }
+            { order: 1, videoId: "4yRI_I4I1y8", title: "ما هو اساس السعى بين الصفا والمروه", duration: "6:54", publishedAt: "2021-12-19T22:50:29+00:00", thumbnail: ytThumbUrl("4yRI_I4I1y8") },
+            { order: 2, videoId: "B-rsphLAqMc", title: "الاحرام والطواف", duration: "5:08", publishedAt: "2021-12-19T17:13:13+00:00", thumbnail: ytThumbUrl("B-rsphLAqMc") },
+            { order: 3, videoId: "HXY9kmzqADo", title: "العمرة تنفى الفقر", duration: "4:49", publishedAt: "2021-12-19T01:54:10+00:00", thumbnail: ytThumbUrl("HXY9kmzqADo") },
+            { order: 4, videoId: "DySCiFMQ5X4", title: "اول من اعتمر فى الاسلام وعدد عمرات الرسول صلى الله عليه وسلم", duration: "2:44", publishedAt: "2021-12-18T15:58:26+00:00", thumbnail: ytThumbUrl("DySCiFMQ5X4") },
+            { order: 5, videoId: "X3i7_3PzpaI", title: "ركعتين فى قباء كعمره", duration: "2:10", publishedAt: "2021-12-18T04:24:38+00:00", thumbnail: ytThumbUrl("X3i7_3PzpaI") },
+            { order: 6, videoId: "t7znwEiZZGc", title: "تفاصيل مهمه حول الكعبه", duration: "8:35", publishedAt: "2021-12-21T20:36:09+00:00", thumbnail: ytThumbUrl("t7znwEiZZGc") }
           ]
         };
         const STATIC_PLAYLISTS_BY_ID = { 1: UMMAHAT_PLAYLIST, 2: A3MAL_ALNAR_PLAYLIST, 3: BEDAYAT_ALWAHY_PLAYLIST, 4: REHLA_ALNABI_PLAYLIST, 5: UMRAH_PLAYLIST, 6: A3MAL_ALJANNA_PLAYLIST, 7: ALSHAFEI_PLAYLIST, 8: TILAWAT_PLAYLIST };
@@ -1616,10 +1643,16 @@
         }
         const ytId = extractYouTubeVideoId(raw);
         if (ytId) {
-          const enc = encodeURIComponent(ytId);
-          const webpSrc = `https://i.ytimg.com/vi_webp/${enc}/mqdefault.webp`;
-          const jpgFb = `https://i.ytimg.com/vi/${enc}/mqdefault.jpg`;
-          return `<img${cls} src="${escHtml(webpSrc)}" data-yt-once-fb="${escHtml(jpgFb)}" alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr} referrerpolicy="no-referrer">`;
+          return ytThumbImg(ytId, alt || "", {
+            className: o.className || "",
+            width: o.width || 480,
+            height: o.height || 270,
+            loading: o.loading,
+            fetchpriority: o.fetchpriority,
+            style: o.style || "",
+            small: Boolean(o.small),
+            fallback: o.fallback || ""
+          });
         }
         return `<img${cls} src="${escHtml(raw)}" alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr}>`;
       }
@@ -1679,14 +1712,17 @@
         imgs.forEach((img) => lazyImgObserver.observe(img));
       }
 
-      function renderMediaImg(src, fallbackSrc, alt, sizes) {
-        return renderYouTubeThumbImg({
-          source: src || fallbackSrc,
+      function renderMediaImg(src, fallbackSrc, alt, sizes, opts) {
+        const o = opts || {};
+        return ytThumbImg(src || fallbackSrc, alt, {
           fallback: fallbackSrc,
-          alt,
-          width: 480,
-          height: 270,
-          loading: "lazy"
+          width: o.width || 480,
+          height: o.height || 270,
+          loading: o.loading || "lazy",
+          fetchpriority: o.fetchpriority,
+          small: Boolean(o.small),
+          className: o.className || "",
+          style: o.style || ""
         });
       }
 
@@ -1694,14 +1730,27 @@
         if (!root || !root.querySelectorAll) return;
         const advanceFallback = (img) => {
           const curSrc = img.currentSrc || img.getAttribute("src") || "";
+          let tried;
+          try {
+            tried = JSON.parse(img.dataset.fbTried || "[]");
+            if (!Array.isArray(tried)) tried = [];
+          } catch {
+            tried = [];
+          }
+          if (curSrc && !tried.includes(curSrc)) tried.push(curSrc);
+          const saveTried = () => {
+            try { img.dataset.fbTried = JSON.stringify(tried); } catch {}
+          };
           const rawChain = img.getAttribute("data-fallback-chain");
           if (rawChain) {
             try {
               const chain = JSON.parse(rawChain);
               if (Array.isArray(chain)) {
-                while (chain.length && chain[0] === curSrc) chain.shift();
+                while (chain.length && tried.includes(chain[0])) chain.shift();
                 if (chain.length) {
                   const nextUrl = chain.shift();
+                  tried.push(nextUrl);
+                  saveTried();
                   if (chain.length) {
                     img.setAttribute("data-fallback-chain", JSON.stringify(chain));
                     img.setAttribute("data-fallback-src", chain[0]);
@@ -1718,28 +1767,10 @@
                   return;
                 }
                 img.removeAttribute("data-fallback-chain");
+                img.removeAttribute("data-fallback-src");
               }
             } catch {
               img.removeAttribute("data-fallback-chain");
-            }
-          }
-          const ytId = extractYouTubeThumbId(curSrc);
-          if (ytId) {
-            const m = curSrc.match(/\/([a-z0-9_]+)\.(webp|jpg)(?:[?#].*)?$/i);
-            const curStep = m ? m[1].toLowerCase() : "";
-            const stepIdx = YOUTUBE_THUMB_FALLBACK_LADDER.indexOf(curStep);
-            const nextIdx = stepIdx >= 0 ? stepIdx + 1 : 0;
-            if (nextIdx < YOUTUBE_THUMB_FALLBACK_LADDER.length) {
-              const nextUrl = `https://i.ytimg.com/vi/${encodeURIComponent(ytId)}/${YOUTUBE_THUMB_FALLBACK_LADDER[nextIdx]}.jpg`;
-              if (nextUrl !== curSrc) {
-                img.removeAttribute("srcset");
-                img.removeAttribute("sizes");
-                img.removeAttribute("data-srcset");
-                img.removeAttribute("data-sizes");
-                img.removeAttribute("data-src");
-                img.src = nextUrl;
-                return;
-              }
             }
           }
           const fallbackSrc = img.getAttribute("data-fallback-src");
@@ -1756,7 +1787,9 @@
             img.removeAttribute("data-srcset");
             img.removeAttribute("data-sizes");
             img.removeAttribute("data-src");
-            if (fallbackSrc !== curSrc) {
+            if (!tried.includes(fallbackSrc)) {
+              tried.push(fallbackSrc);
+              saveTried();
               img.src = fallbackSrc;
               return;
             }
@@ -1821,22 +1854,24 @@
         observeLazyImages(root);
       }
 
-      function renderVideoHTML(videoId, title, extraClass, seed, showYoutubeLink, useMqThumb, customPoster, isShort, useExpImg) {
+      function renderVideoHTML(videoId, title, extraClass, seed, showYoutubeLink, useMqThumb, customPoster, isShort, useExpImg, imgOpts) {
         const cls = extraClass ? `video-box ${extraClass}` : "video-box";
         const safeTitle = escHtml(title || "فيديو");
         const posterFallback = demoArt(seed || 1, "video");
-        const rawPosterSrc = customPoster || (videoId ? getYouTubeThumbUrl(videoId) : posterFallback);
+        const rawPosterSrc = customPoster || (videoId ? ytThumbUrl(videoId) : posterFallback);
         const posterStyle = isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "";
-        const posterImgHtml = useExpImg ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, loading: "lazy", fetchpriority: "low", style: posterStyle }) : renderYouTubeThumbImg({
-          source: rawPosterSrc,
-          fallback: posterFallback,
-          alt: title || "فيديو",
-          width: 480,
-          height: 270,
-          loading: "lazy",
-          useDataSrc: !customPoster,
-          style: posterStyle
-        });
+        const loading = (imgOpts && imgOpts.loading === "eager") ? "eager" : "lazy";
+        const fetchpriority = loading === "eager" ? (imgOpts && imgOpts.fetchpriority === "high" ? "high" : "") : "low";
+        const posterImgHtml = useExpImg
+          ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, loading, fetchpriority, fallback: posterFallback, style: posterStyle })
+          : ytThumbImg(rawPosterSrc, title || "فيديو", {
+              fallback: posterFallback,
+              width: 480,
+              height: 270,
+              loading,
+              fetchpriority,
+              style: posterStyle
+            });
         const demoPill = videoId
           ? ""
           : `<span class="video-demo-pill">${ICONS.clock}<span>فيديو تجريبي</span></span>`;
@@ -2132,7 +2167,7 @@
         const arrowSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
         return `
           <a href="${escHtml(it.route)}" class="search-result-item${staggerClass}"${staggerStyle} role="option" id="search-opt-${rowIdx}" aria-selected="false" data-search-row data-search-link>
-            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, loading: "lazy", fetchpriority: "low" }) : renderMediaImg(toYouTubeMqThumb(it.thumb), it.fallbackThumb, it.title)}</div>
+            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low" })}</div>
             <div class="search-result-body">
               <div class="search-result-title clamp clamp-2">${highlightMatchedTitle(it.title, tokens)}</div>
               ${metaHtml}
@@ -2775,7 +2810,9 @@
           moreLabel = "المزيد",
           compact = false,
           extraAttr = "",
-          revealIndex = 0
+          revealIndex = 0,
+          loading = "lazy",
+          fetchpriority
         } = opts;
         const delay = Math.min(revealIndex, 5) * 80;
         const mediaClass = isBook ? "card-media book-rect" : "card-media r-arch";
@@ -2811,7 +2848,7 @@
         return `
           <article class="${cardClass}" style="transition-delay:${delay}ms" data-card-route="${escHtml(route)}" ${extraAttr}>
             <div class="${mediaClass}">
-              ${renderMediaImg(compact ? toYouTubeMqThumb(thumb) : thumb, resolvedFallback, title)}
+              ${ytThumbImg(thumb || resolvedFallback, title, { fallback: resolvedFallback, loading, fetchpriority })}
               ${playGlyphHtml}
               <div class="card-hover-overlay" aria-hidden="true">
                 <span class="card-hover-circle">${ICONS.arrowLeft}</span>
@@ -2825,7 +2862,7 @@
           </article>`;
       }
 
-      function renderPosterCard(item, index) {
+      function renderPosterCard(item, index, opts) {
         const route = item.route || "#/";
         const fallback = item.fallbackThumb || demoArt(501 + index, "arch");
         const delay = Math.min(index, 5) * 80;
@@ -2833,15 +2870,17 @@
         const dateText = badgeParts ? `${badgeParts.day} ${badgeParts.monthYear}` : "";
         const durationSec = resolveDurationSec(item, index);
         const durationText = durationSec > 0 ? formatDuration(durationSec) : "";
+        const isListPage = Boolean(opts && opts.isListPage);
+        const loading = isListPage && index < 4 ? "eager" : "lazy";
+        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
 
-        const posterImgHtml = renderYouTubeThumbImg({
-          source: item.thumb || fallback,
+        const posterImgHtml = ytThumbImg(item.thumb || fallback, item.title, {
           fallback,
-          alt: item.title,
           className: "media-cover",
           width: 480,
           height: 270,
-          loading: "lazy"
+          loading,
+          fetchpriority
         });
 
         return `
@@ -2885,7 +2924,8 @@
           width: 480,
           height: 270,
           loading: seriesLoading,
-          fetchpriority: seriesFp
+          fetchpriority: seriesFp,
+          fallback
         });
 
         return `
@@ -2908,13 +2948,16 @@
           </div>`;
       }
 
-      function renderQaBubbleCard(item, index) {
+      function renderQaBubbleCard(item, index, opts) {
         const delay = Math.min(index, 5) * 80;
         const route = `#/questions/${item.id}`;
         const fallback = item.fallbackThumb || demoArt(item.seed || (601 + index), "arch");
         const dateText = item.date ? formatGregorian(item.date) : "";
         const durationSec = resolveDurationSec(item, index);
         const durationText = durationSec > 0 ? formatDuration(durationSec) : "";
+        const isListPage = Boolean(opts && opts.isListPage);
+        const loading = isListPage && index < 4 ? "eager" : "lazy";
+        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
 
         return `
           <a href="${escHtml(route)}" class="qa-bubble reveal" style="transition-delay:${delay}ms">
@@ -2925,7 +2968,7 @@
             <div class="qa-bubble-top">
               <div class="qa-bubble-avatar-wrap">
                 <div class="qa-bubble-avatar">
-                  ${renderMediaImg(toYouTubeMqThumb(item.thumb), fallback, item.title)}
+                  ${ytThumbImg(item.thumb || fallback, item.title, { fallback, loading, fetchpriority })}
                 </div>
                 <span class="qa-bubble-play" aria-hidden="true">${ICONS.playSolid}</span>
               </div>
@@ -2942,18 +2985,21 @@
           </a>`;
       }
 
-      function renderPickCard(item, index) {
+      function renderPickCard(item, index, opts) {
         const delay = Math.min(index, 5) * 80;
         const route = `#/selections/${item.id}`;
         const fallback = item.fallbackThumb || demoArt(item.seed || (701 + index), "arch");
         const durationSec = resolveDurationSec(item, index);
         const durationText = durationSec > 0 ? formatDuration(durationSec) : "";
+        const isListPage = Boolean(opts && opts.isListPage);
+        const loading = isListPage && index < 4 ? "eager" : "lazy";
+        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
 
         return `
           <a href="${escHtml(route)}" class="pick-card reveal" style="transition-delay:${delay}ms">
             <div class="pick-card-media">
               <div class="pick-card-media-frame media-cover-wrap">
-                ${renderYouTubeThumbImg({ source: toYouTubeMqThumb(item.thumb) || fallback, fallback, alt: item.title, className: "media-cover", width: 480, height: 270, loading: "lazy" })}
+                ${ytThumbImg(item.thumb || fallback, item.title, { fallback, className: "media-cover", width: 480, height: 270, loading, fetchpriority })}
               </div>
               <span class="pick-card-play" aria-hidden="true">${ICONS.playSolid}</span>
               ${durationText ? `<span class="pick-card-duration" aria-label="${escHtml(`مدة الفيديو: ${durationText}`)}"><span class="clock-icon" aria-hidden="true">${ICONS.clock}</span><span>${escHtml(durationText)}</span></span>` : ""}
@@ -3329,7 +3375,7 @@
         const renderThumb = (item) => {
           if (!showThumb || !item) return "";
           const fallback = item.fallbackThumb || demoArt(item.seed || 1, "arch");
-          return `<span class="nav-card-thumb" aria-hidden="true">${renderMediaImg(toYouTubeMqThumb(item.thumb), fallback, "")}</span>`;
+          return `<span class="nav-card-thumb" aria-hidden="true">${ytThumbImg(item.thumb || fallback, "", { small: true, fallback, loading: "lazy", fetchpriority: "low" })}</span>`;
         };
 
         const hideMissing = baseRoute.startsWith("/selections/");
@@ -3458,7 +3504,7 @@
               <a href="${tile.route}" class="cat-circle-tile reveal" style="transition-delay:${Math.min(i, 5) * 80}ms">
                 <div class="cat-tile-circle">
                   <div class="cat-circle-media">
-                    ${renderMediaImg(toYouTubeMqThumb(tile.img), tile.fallback, tile.label)}
+                    ${ytThumbImg(tile.img || tile.fallback, tile.label, { fallback: tile.fallback, loading: "lazy", fetchpriority: "low" })}
                   </div>
                   <span class="cat-tile-badge" aria-hidden="true">${tile.icon}</span>
                 </div>
@@ -3537,7 +3583,7 @@
                       <div class="khutba-cf-card${i === 0 ? " is-active" : ""}" data-khutba-cf-slide="${i}" role="group" aria-roledescription="slide" aria-label="الخطبة ${i + 1} من ${DATA.khutab.length}" aria-hidden="${i === 0 ? "false" : "true"}"${i === 0 ? "" : " inert"}>
                         <div class="khutba-cf-media">
                           <a href="${route}" class="khutba-cf-thumb" aria-label="شاهد الخطبة: ${escHtml(k.title)}"${i === 0 ? "" : " tabindex=\"-1\""}>
-                            ${renderYouTubeThumbImg({ source: k.thumb || fallbackSrc, fallback: fallbackSrc, alt: k.title, className: "media-cover", width: 480, height: 270, loading: "lazy" })}
+                            ${ytThumbImg(k.thumb || fallbackSrc, k.title, { fallback: fallbackSrc, className: "media-cover", width: 480, height: 270, loading: "lazy", fetchpriority: "low" })}
                             <span class="khutba-cf-play" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
                           </a>
                         </div>
@@ -3822,7 +3868,7 @@
           <article class="${cls}"${styleAttr} data-card-route="${escHtml(route)}">
             <div class="lesson-card-media">
               <div class="lesson-card-media-frame">
-                ${(opts && opts.useExpImg) ? expImg(media.thumb || resolvedFallback, media.isShort ? (media.title || "") : "", { width: 480, height: 270, loading: "lazy", fetchpriority: "low", style: media.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;transform:none;" : "" }) : renderYouTubeThumbImg({ source: media.thumb || resolvedFallback, fallback: resolvedFallback, alt: media.isShort ? (media.title || "") : "", width: 480, height: 270, loading: "lazy", style: media.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;transform:none;" : "" })}
+                ${(opts && opts.useExpImg) ? expImg(media.thumb || resolvedFallback, media.isShort ? (media.title || "") : "", { width: 480, height: 270, loading: "lazy", fetchpriority: "low", small: true, fallback: resolvedFallback, style: media.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;transform:none;" : "" }) : ytThumbImg(media.thumb || resolvedFallback, media.isShort ? (media.title || "") : "", { fallback: resolvedFallback, width: 480, height: 270, loading: "lazy", fetchpriority: "low", small: true, style: media.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;transform:none;" : "" })}
               </div>
               <span class="lesson-card-play" aria-hidden="true">${ICONS.playSolid}</span>
             </div>
@@ -3949,7 +3995,7 @@
                   <div>
                     <div class="leaf-frame-wrap wide">
                       <div class="leaf-offset-ring r-leaf" aria-hidden="true"></div>
-                      ${renderVideoHTML(latest.video, latest.title, "r-leaf", latest.seed, false)}
+                      ${renderVideoHTML(latest.video, latest.title, "r-leaf", latest.seed, false, false, "", false, false, { loading: "eager", fetchpriority: "high" })}
                     </div>
                   </div>
                   <div>
@@ -3976,7 +4022,9 @@
                     kind: "play",
                     mode: "meta",
                     compact: true,
-                    revealIndex: i
+                    revealIndex: i,
+                    loading: i < 3 ? "eager" : "lazy",
+                    fetchpriority: i < 3 ? "" : "low"
                   })).join("")}
                 </div>
                 <div class="pagination-wrap" data-two-row-pagination data-pagination-label="ترقيم صفحات أرشيف الخطب" data-initial-page="${parsedPage}" hidden></div>
@@ -4110,7 +4158,7 @@
               { label: "التاريخ", value: formatGregorian(item.date) || "—" },
               { label: "المدة", value: durationText }
             ],
-            mediaHtml: `<div class="detail-media-box">${renderMediaImg(item.thumb, demoArt(item.seed || 1, "video"), item.title)}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "video"), loading: "eager", fetchpriority: "high" })}</div>`,
             primaryMediaHtml: renderVideoHTML(item.video, item.title, "reveal", item.seed, false),
             textTitle: "نص الخطبة",
             paragraphs: item.text,
@@ -4169,7 +4217,7 @@
             <div class="lesson-vcard-media">
               <div class="lesson-vcard-media-frame">
                 <div class="lesson-vcard-img-wrap media-cover-wrap">
-                  ${expImg(video.thumb || resolvedFallback, video.title, { className: "media-cover", width: 480, height: 270, loading: index === 0 ? "eager" : "lazy", fetchpriority: index === 0 ? "high" : "low" })}
+                  ${expImg(video.thumb || resolvedFallback, video.title, { className: "media-cover", width: 480, height: 270, loading: index === 0 ? "eager" : "lazy", fetchpriority: index === 0 ? "high" : "low", fallback: resolvedFallback })}
                 </div>
                 <span class="lesson-vcard-play" aria-hidden="true">${ICONS.playSolid}</span>
                 ${durationText ? `<span class="lesson-vcard-duration"><span class="clock-icon" aria-hidden="true">${ICONS.clock}</span><span>${escHtml(durationText)}</span></span>` : ""}
@@ -4257,7 +4305,7 @@
               { label: "القسم", value: "شروحات الكتب" }
             ],
             useExpImg: true,
-            mediaHtml: `<div class="detail-media-box">${expImg(video.thumb || demoArt(video.seed || 1, "arch"), video.title, { width: 480, height: 270, loading: "eager", fetchpriority: "high" })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${expImg(video.thumb || demoArt(video.seed || 1, "arch"), video.title, { width: 480, height: 270, loading: "eager", fetchpriority: "high", fallback: video.fallbackThumb || demoArt(video.seed || 1, "arch") })}</div>`,
             primaryMediaHtml: renderVideoHTML(video.video, video.title, "reveal", video.seed, false, false, "", false, true),
             textTitle: "نص الشرح",
             paragraphs: video.text,
@@ -4586,7 +4634,7 @@
                 if (!ok || (location.hash || "#/") !== expectedHash) return;
                 const grid = root.querySelector("[data-selections-grid]");
                 if (!grid) return;
-                grid.innerHTML = DATA.selectionPlaylists.map((pl, i) => renderSelectionPlaylistCard(pl, i)).join("");
+                grid.innerHTML = DATA.selectionPlaylists.map((pl, i) => renderSelectionPlaylistCard(pl, i, { isListPage: true })).join("");
                 bindImageFallbacks(grid);
                 initTwoRowPagination(root);
                 initReveal(grid);
@@ -4637,7 +4685,7 @@
         } catch {}
       }
 
-      function renderSelectionPlaylistCard(pl, index) {
+      function renderSelectionPlaylistCard(pl, index, opts) {
         const delay = Math.min(index, 3) * 80;
         const route = `#/selections/${pl.id}`;
         const fallback = pl.fallbackThumb || demoArt(pl.seed || (750 + index), "book");
@@ -4648,15 +4696,17 @@
         const baseCover = pl.cover || pl.thumb || fallback;
         const coverVideoId = getSeriesCoverVideoId(pl);
         const seriesCoverSource = coverVideoId || pl.realCover || baseCover;
-        const seriesImgHtml = renderYouTubeThumbImg({
-          source: seriesCoverSource,
+        const isListPage = Boolean(opts && opts.isListPage);
+        const loading = isListPage && index < 4 ? "eager" : "lazy";
+        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
+        const seriesImgHtml = ytThumbImg(seriesCoverSource, pl.title, {
           localCover: baseCover,
           fallback,
-          alt: pl.title,
           className: "media-cover",
           width: 480,
           height: 270,
-          loading: "lazy"
+          loading,
+          fetchpriority
         });
         return `
           <div class="series-card-slot reveal" style="transition-delay:${delay}ms" data-cat="${escHtml(pl.categoryId)}">
@@ -4685,15 +4735,14 @@
         const durationText = video.isReal ? (video.duration || (resolvedDurationSec > 0 ? formatDuration(resolvedDurationSec) : "")) : (resolvedDurationSec > 0 ? formatDuration(resolvedDurationSec) : (video.duration && video.duration !== "—" ? video.duration : ""));
         const dateText = formatGregorian(video.date);
         const imgStyle = video.isStaticThumb ? (video.isShort ? "width:100%;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#3E2A1E;transform:none;" : "") : "";
-        const videoImgHtml = renderYouTubeThumbImg({
-          source: videoSource || resolvedFallback,
+        const videoImgHtml = ytThumbImg(videoSource || resolvedFallback, video.title, {
           localCover: video.fallbackThumb || "",
           fallback: resolvedFallback,
-          alt: video.title,
           className: video.isStaticThumb && video.isShort ? "" : "media-cover",
           width: 480,
           height: 270,
-          loading: "lazy",
+          loading: index === 0 ? "eager" : "lazy",
+          fetchpriority: index === 0 ? "high" : "low",
           style: imgStyle
         });
         const shareAttrs = (video.isReal && video.youtubeId) ? ` data-share-url="${escHtml((video.isShort ? "https://www.youtube.com/shorts/" : "https://www.youtube.com/watch?v=") + video.youtubeId)}" data-share-title="${escHtml(video.title)}"` : "";
@@ -4762,7 +4811,7 @@
               <div class="container">
                 ${renderSectionHeader("اخترنا لك", "مختارات")}
                 <div class="series-grid" data-selections-grid data-active-cat="${escHtml(validCat)}" data-two-row-grid data-grid-kind="series">
-                  ${DATA.selectionPlaylists.map((pl, i) => renderSelectionPlaylistCard(pl, i)).join("")}
+                  ${DATA.selectionPlaylists.map((pl, i) => renderSelectionPlaylistCard(pl, i, { isListPage: true })).join("")}
                 </div>
                 <div class="selection-empty-state" data-selections-empty hidden>لا توجد قوائم في هذا التصنيف حاليًا.</div>
                 <div class="pagination-wrap" data-two-row-pagination data-pagination-label="ترقيم صفحات مختارات" data-initial-page="${parsedPage}" hidden></div>
@@ -4842,7 +4891,7 @@
               title: playlist.title,
               chips: [{ label: "القسم", value: "مختارات" }],
               shareRoute: `/selections/${playlist.id}/${videoId}`,
-              mediaHtml: `<div class="detail-media-box">${renderMediaImg(playlist.realCover || playlist.cover, playlist.fallbackThumb, playlist.title)}</div>`,
+              mediaHtml: `<div class="detail-media-box">${ytThumbImg(playlist.realCover || playlist.cover, playlist.title, { fallback: playlist.fallbackThumb, loading: "eager", fetchpriority: "high" })}</div>`,
               primaryMediaHtml: `<div class="video-box reveal" aria-busy="true"></div>`,
               textTitle: "",
               paragraphs: [],
@@ -4882,7 +4931,7 @@
               { label: "القسم", value: "مختارات" }
             ],
             shareRoute: `/selections/${playlist.id}/${video.id}`,
-            mediaHtml: `<div class="detail-media-box">${renderYouTubeThumbImg({ source: video.youtubeId || video.video || video.thumbnail || video.thumb, fallback: video.fallbackThumb, alt: video.title, width: 480, height: 270, loading: "lazy", style: `width:100%;height:100%;aspect-ratio:16/9;${video.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "object-fit:cover;object-position:center;"}` })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(video.youtubeId || video.video || video.thumbnail || video.thumb, video.title, { fallback: video.fallbackThumb, width: 480, height: 270, loading: "eager", fetchpriority: "high", style: `width:100%;height:100%;aspect-ratio:16/9;${video.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "object-fit:cover;object-position:center;"}` })}</div>`,
             primaryMediaHtml: embedHtml,
             textTitle: (video.description && video.description.trim()) ? "وصف الفيديو" : "", paragraphs: (video.description && video.description.trim()) ? [video.description] : [],
             asideTitle: "المزيد من هذه القائمة",
@@ -4917,11 +4966,11 @@
               date: p.date,
               durationSec: p.durationSec,
               highRes: true
-            }, i)).join("")}</div>`
+            }, i, { isListPage: true })).join("")}</div>`
           : isQuestions
-            ? `<div class="qa-grid" data-two-row-grid data-grid-kind="qa">${items.map((q, i) => renderQaBubbleCard(q, i)).join("")}</div>`
+            ? `<div class="qa-grid" data-two-row-grid data-grid-kind="qa">${items.map((q, i) => renderQaBubbleCard(q, i, { isListPage: true })).join("")}</div>`
             : isSelections
-              ? `<div class="pick-grid" data-selections-grid data-two-row-grid data-grid-kind="pick">${items.map((s, i) => renderPickCard(s, i)).join("")}</div>`
+              ? `<div class="pick-grid" data-selections-grid data-two-row-grid data-grid-kind="pick">${items.map((s, i) => renderPickCard(s, i, { isListPage: true })).join("")}</div>`
               : `<div class="compact-grid" data-two-row-grid data-grid-kind="compact">
                   ${items.map((item, i) => renderCard({
                     route: `#${baseRoute}/${item.id}`,
@@ -4934,7 +4983,9 @@
                     kind: "play",
                     mode: "meta",
                     compact: true,
-                    revealIndex: i
+                    revealIndex: i,
+                    loading: i < 4 ? "eager" : "lazy",
+                    fetchpriority: i === 0 ? "high" : (i < 4 ? "" : "low")
                   })).join("")}
                 </div>`;
         const breadcrumbs = [{ label: "الرئيسية", route: "#/" }, { label: title }];
@@ -4984,7 +5035,7 @@
               { label: "المدة", value: durationText },
               { label: "القسم", value: parentLabel || "—" }
             ],
-            mediaHtml: `<div class="detail-media-box">${renderMediaImg(item.thumb, demoArt(item.seed || 1, "arch"), item.title)}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "arch"), loading: "eager", fetchpriority: "high" })}</div>`,
             primaryMediaHtml: renderVideoHTML(item.video, item.title, "reveal", item.seed, false),
             textTitle,
             paragraphs: item.text,
@@ -5028,7 +5079,7 @@
               { label: "المدة", value: durationText },
               { label: "القسم", value: "البرامج" }
             ],
-            mediaHtml: `<div class="detail-media-box">${renderMediaImg(item.thumb, demoArt(item.seed || 1, "arch"), item.title)}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "arch"), loading: "eager", fetchpriority: "high" })}</div>`,
             primaryMediaHtml: renderVideoHTML(item.video, item.title, "reveal", item.seed, false),
             textTitle: "نص البرنامج",
             paragraphs: item.text,
@@ -6235,17 +6286,14 @@ function renderAboutWall() {
         seen.add(t);
         const ytId = typeof extractYouTubeThumbId === "function" ? extractYouTubeThumbId(t) : "";
         if (ytId) {
-          pool.push({
-            src: `https://i.ytimg.com/vi_webp/${encodeURIComponent(ytId)}/mqdefault.webp`,
-            fb: `https://i.ytimg.com/vi/${encodeURIComponent(ytId)}/mqdefault.jpg`
-          });
+          pool.push({ ytId, src: "" });
         } else {
-          pool.push({ src: safeLocal(t), fb: "" });
+          pool.push({ ytId: "", src: safeLocal(t) });
         }
       }
     });
   }
-  if (!pool.length) pool.push({ src: sheikhSrc, fb: "" });
+  if (!pool.length) pool.push({ ytId: "", src: sheikhSrc });
   while (pool.length < 8) {
     pool.push(pool[pool.length % Math.max(1, seen.size || 1)]);
   }
@@ -6253,8 +6301,10 @@ function renderAboutWall() {
     if (isFocal) {
       return `<div class="about-wall-tile about-wall-tile--focal"><img src="${escHtml(item)}" alt="" width="448" height="252" loading="lazy" decoding="async" fetchpriority="low"></div>`;
     }
-    const fbAttr = item.fb ? ` data-wall-fb="${escHtml(item.fb)}"` : "";
-    return `<div class="about-wall-tile"><img src="${escHtml(item.src)}"${fbAttr} alt="" width="320" height="180" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer"></div>`;
+    if (item.ytId) {
+      return `<div class="about-wall-tile">${ytThumbImg(item.ytId, "", { small: true, width: 320, height: 180, loading: "lazy", fetchpriority: "low", fallback: sheikhSrc })}</div>`;
+    }
+    return `<div class="about-wall-tile"><img src="${escHtml(item.src)}" alt="" width="320" height="180" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer"></div>`;
   };
   const isNarrow = typeof window !== "undefined" && (window.matchMedia ? window.matchMedia("(max-width: 639px)").matches : window.innerWidth < 640);
   const allRows = [
@@ -6282,6 +6332,7 @@ function initAboutWall(root) {
   if (!root || !root.querySelectorAll) return;
   const reduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   root.querySelectorAll("[data-about-wall]").forEach((wall) => {
+    bindImageFallbacks(wall);
     wall.querySelectorAll("img[data-wall-fb]").forEach((img) => {
       if (img.dataset.wallFbBound) return;
       img.dataset.wallFbBound = "1";
@@ -6384,15 +6435,12 @@ function renderExplanationShowcase() {
   const cardsHtml = items.map((it, i) => {
     const imgW = 480;
     const imgH = 270;
-    const cardImgHtml = renderYouTubeThumbImg({
-      source: it.thumb || it.fallback,
+    const cardImgHtml = ytThumbImg(it.thumb || it.fallback, it.title, {
       fallback: it.fallback2 || it.fallback,
-      alt: it.title,
       className: `exp-cf-img exp-cf-img--${it.fit || "landscape"} media-cover`,
       width: imgW,
       height: imgH,
-      loading: "lazy",
-      ladder: ["maxresdefault", "hqdefault"]
+      loading: "lazy"
     });
     return `
     <div class="exp-cf-card${it.placeholder ? " is-placeholder" : ""}${i === 0 ? " is-active" : ""}" data-exp-slide="${i}" data-exp-id="${escHtml(String(it.id))}" data-exp-route="${escHtml(it.route)}" data-exp-title="${escHtml(it.title)}" data-exp-badge="${escHtml(it.badge)}" data-exp-desc="${escHtml(it.desc)}" data-exp-thumb="${escHtml(it.thumb)}" data-exp-fallback="${escHtml(it.fallback)}" data-exp-fallback-2="${escHtml(it.fallback2 || "")}" data-exp-fit="${escHtml(it.fit || "landscape")}" data-exp-placeholder="${it.placeholder ? "1" : "0"}" role="group" aria-roledescription="slide" tabindex="${i === 0 ? "0" : "-1"}" aria-label="السلسلة ${i + 1} من ${items.length}: ${escHtml(it.title)}"${i === 0 ? "" : " inert"}>
