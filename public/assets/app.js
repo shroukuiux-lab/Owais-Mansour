@@ -130,9 +130,9 @@
           heroHome: "",
           heroPortrait: "assets/images/opt/hero-v3-640.webp",
           aboutPortrait: "assets/images/opt/about-v2-600.webp",
-          belalIcon: "/assets/aistudio/image_4ea2362b.png",
-          belalScreens: ["/assets/aistudio/image_9be63238.png", "/assets/aistudio/image_1ca02af3.png"],
-          footerLogo: "/assets/aistudio/white_27ce85b9.png",
+          belalIcon: "/assets/aistudio/opt/image_4ea2362b-128.webp",
+          belalScreens: ["/assets/aistudio/opt/image_9be63238-360.webp", "/assets/aistudio/opt/image_1ca02af3-360.webp"],
+          footerLogo: "/assets/aistudio/opt/white_27ce85b9-360.webp",
           bookCovers: [
             "/assets/aistudio/Arabic_Hardcover_Book_Set_17043b7c.png",
             "/assets/aistudio/Ornate_Arabic_Book_Collection_6882e25e.png",
@@ -1521,8 +1521,7 @@
           const chosen = pool[Math.floor(Math.random() * pool.length)];
           if (!chosen) return;
 
-          const openDelay = 800;
-          window.setTimeout(() => {
+          afterWindowLoadIdle(() => {
             try {
               if (document.getElementById("daily-msg-toast")) return;
 
@@ -1603,7 +1602,7 @@
                 scheduleHide();
               });
             } catch {}
-          }, openDelay);
+          });
         } catch {}
       }
 
@@ -3328,13 +3327,14 @@
           </section>`;
       }
 
-      function renderContactSection(eyebrow, heading, useAlt = true) {
+      function renderContactSection(eyebrow, heading, useAlt = true, isPageMain = false) {
         const altClass = useAlt ? " section-alt" : "";
+        const shellReveal = isPageMain ? "" : " reveal";
         return `
           <section class="section${altClass} section-with-lineart contact-section ornament">
             <div class="container">
               ${renderSectionHeader(eyebrow || "راسلنا", heading || "تواصل معنا")}
-              <div class="contact-shell reveal">
+              <div class="contact-shell${shellReveal}">
                 <div class="contact-info-panel has-pattern has-pattern-2x">
                   <div class="contact-info-circle" aria-hidden="true">${ICONS.envelopeOutline}</div>
                   <h3 class="contact-info-title">يسعدنا تواصلكم</h3>
@@ -3400,7 +3400,7 @@
               <div class="footer-grid">
                 <div>
                   <div class="footer-brand-wrap">
-                    <a href="#/" class="brand"><img src="${LAZY_IMG_PX}" data-src="/assets/aistudio/opt/image_7a55f9d8-190.webp" alt="${escHtml(CONFIG.siteTitle)}" width="95" height="95" decoding="async" data-ph-kind="brand"></a>
+                    <a href="#/" class="brand"><img src="${LAZY_IMG_PX}" data-src="/assets/aistudio/opt/image_7a55f9d8-96.webp" data-srcset="/assets/aistudio/opt/image_7a55f9d8-96.webp 96w, /assets/aistudio/opt/image_7a55f9d8-190.webp 190w" data-sizes="(max-width: 639px) 50px, 58px" alt="${escHtml(CONFIG.siteTitle)}" width="95" height="95" decoding="async" data-ph-kind="brand"></a>
                   </div>
                   ${footerDescHtml}
                   <h2 class="footer-col-title">تواصل معنا</h2>
@@ -5205,7 +5205,7 @@
           breadcrumbs,
           html: `
             ${renderInnerHero("تواصل معنا", "", breadcrumbs)}
-            ${renderContactSection("راسلنا", "تواصل معنا")}
+            ${renderContactSection("راسلنا", "تواصل معنا", true, true)}
             ${renderBelalBanner()}
             ${renderFooter()}`
         };
@@ -7729,10 +7729,14 @@ function initQaHomeCarousel(root) {
           window.__homeHydrated = true;
           app.innerHTML = page.html;
         }
+        const isFirstRoutePaint = !window.__initialRoutePainted;
+        window.__initialRoutePainted = true;
         if (route.path !== "/") {
-          requestAnimationFrame(() => {
-            if (token === postPaintToken) app.classList.add("page-enter");
-          });
+          if (!isFirstRoutePaint) {
+            requestAnimationFrame(() => {
+              if (token === postPaintToken) app.classList.add("page-enter");
+            });
+          }
           const h1El = app.querySelector("h1");
           if (h1El && route.path.startsWith("/selections")) {
             h1El.setAttribute("tabindex", "-1");
