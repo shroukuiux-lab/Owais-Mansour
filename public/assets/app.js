@@ -303,17 +303,16 @@
         const styleAttr = o.style ? ` style="${escHtml(o.style)}"` : "";
         const w = o.width || 480;
         const h = o.height || 270;
-        const loading = o.loading === "eager" ? "eager" : "lazy";
-        const useLazySwap = loading === "lazy" && !isDataUri && Boolean(o.useDataSrc);
+        const isFirstHigh = o.loading === "eager" && o.fetchpriority === "high";
+        const loading = isFirstHigh ? "eager" : "lazy";
+        const deferInitial = loading === "lazy" && !isDataUri && !pageLoadIdleDone && o.useDataSrc !== false;
+        const useLazySwap = deferInitial || (loading === "lazy" && !isDataUri && Boolean(o.useDataSrc));
         const srcAttr = useLazySwap
           ? `src="${LAZY_IMG_PX}" data-src="${escHtml(primary)}"`
           : `src="${escHtml(primary)}"`;
         const chainAttr = rest.length ? ` data-fallback-chain="${escHtml(JSON.stringify(rest))}"` : "";
         const fbAttr = rest.length ? ` data-fallback-src="${escHtml(rest[0])}"` : "";
-        const fpVal = loading === "eager"
-          ? (o.fetchpriority === "high" ? "high" : "")
-          : (o.fetchpriority || "low");
-        const fpAttr = fpVal ? ` fetchpriority="${escHtml(fpVal)}"` : "";
+        const fpAttr = isFirstHigh ? ' fetchpriority="high"' : ' fetchpriority="low"';
         return `<img${clsAttr} ${srcAttr} alt="${escHtml(alt || "")}" width="${escHtml(String(w))}" height="${escHtml(String(h))}" loading="${loading}"${fpAttr} decoding="async" referrerpolicy="no-referrer"${styleAttr}${chainAttr}${fbAttr}>`;
       }
 
@@ -1592,6 +1591,21 @@
         return "/" + s;
       }
       let lazyImgObserver = null;
+      let pageLoadIdleDone = false;
+      function afterWindowLoadIdle(fn) {
+        const scheduleIdle = () => {
+          if (typeof window.requestIdleCallback === "function") {
+            window.requestIdleCallback(fn, { timeout: 1500 });
+          } else {
+            window.setTimeout(fn, 1500);
+          }
+        };
+        if (document.readyState === "complete") {
+          scheduleIdle();
+        } else {
+          window.addEventListener("load", scheduleIdle, { once: true });
+        }
+      }
       function hydrateLazyImg(img) {
         const dsz = img.getAttribute("data-sizes");
         if (dsz) {
@@ -1633,13 +1647,18 @@
         const cls = o.className ? ` class="${escHtml(o.className)}"` : "";
         const w = String(o.width || 480);
         const h = String(o.height || 270);
-        const loading = o.loading === "eager" ? "eager" : "lazy";
-        const fpAttr = o.fetchpriority ? ` fetchpriority="${escHtml(o.fetchpriority)}"` : (loading === "lazy" ? ' fetchpriority="low"' : "");
+        const isFirstHigh = o.loading === "eager" && o.fetchpriority === "high";
+        const loading = isFirstHigh ? "eager" : "lazy";
+        const fpAttr = isFirstHigh ? ' fetchpriority="high"' : ' fetchpriority="low"';
         const styleAttr = o.style ? ` style="${escHtml(o.style)}"` : "";
+        const deferLocal = loading === "lazy" && !raw.startsWith("data:") && !pageLoadIdleDone && o.useDataSrc !== false;
         if (localMatch) {
           const srcset = `assets/aistudio/opt/${localMatch[1]}-360.webp 360w, assets/aistudio/opt/${localMatch[1]}-720.webp 720w`;
           const sizes = o.sizes || "(max-width: 640px) 90vw, 330px";
-          return `<img${cls} src="${escHtml(raw)}" srcset="${escHtml(srcset)}" sizes="${escHtml(sizes)}" alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr} data-cover-img="1">`;
+          const imgAttrs = deferLocal
+            ? `src="${LAZY_IMG_PX}" data-src="${escHtml(raw)}" data-srcset="${escHtml(srcset)}" data-sizes="${escHtml(sizes)}"`
+            : `src="${escHtml(raw)}" srcset="${escHtml(srcset)}" sizes="${escHtml(sizes)}"`;
+          return `<img${cls} ${imgAttrs} alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr} data-cover-img="1">`;
         }
         const ytId = extractYouTubeVideoId(raw);
         if (ytId) {
@@ -1647,14 +1666,18 @@
             className: o.className || "",
             width: o.width || 480,
             height: o.height || 270,
-            loading: o.loading,
-            fetchpriority: o.fetchpriority,
+            loading: isFirstHigh ? "eager" : "lazy",
+            fetchpriority: isFirstHigh ? "high" : "low",
             style: o.style || "",
             small: Boolean(o.small),
-            fallback: o.fallback || ""
+            fallback: o.fallback || "",
+            useDataSrc: o.useDataSrc
           });
         }
-        return `<img${cls} src="${escHtml(raw)}" alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr}>`;
+        const rawAttrs = deferLocal
+          ? `src="${LAZY_IMG_PX}" data-src="${escHtml(raw)}"`
+          : `src="${escHtml(raw)}"`;
+        return `<img${cls} ${rawAttrs} alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr}>`;
       }
       function bindCoverFallbacks(root) {
         if (!root || !root.querySelectorAll) return;
@@ -1851,7 +1874,9 @@
           }
         });
         bindCoverFallbacks(root);
-        observeLazyImages(root);
+        if (pageLoadIdleDone || !root || root.id !== "app") {
+          observeLazyImages(root);
+        }
       }
 
       function renderVideoHTML(videoId, title, extraClass, seed, showYoutubeLink, useMqThumb, customPoster, isShort, useExpImg, imgOpts) {
@@ -1860,8 +1885,9 @@
         const posterFallback = demoArt(seed || 1, "video");
         const rawPosterSrc = customPoster || (videoId ? ytThumbUrl(videoId) : posterFallback);
         const posterStyle = isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "";
-        const loading = (imgOpts && imgOpts.loading === "eager") ? "eager" : "lazy";
-        const fetchpriority = loading === "eager" ? (imgOpts && imgOpts.fetchpriority === "high" ? "high" : "") : "low";
+        const isFirstHigh = Boolean(imgOpts && imgOpts.loading === "eager" && imgOpts.fetchpriority === "high");
+        const loading = isFirstHigh ? "eager" : "lazy";
+        const fetchpriority = isFirstHigh ? "high" : "low";
         const posterImgHtml = useExpImg
           ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, loading, fetchpriority, fallback: posterFallback, style: posterStyle })
           : ytThumbImg(rawPosterSrc, title || "فيديو", {
@@ -2167,7 +2193,7 @@
         const arrowSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
         return `
           <a href="${escHtml(it.route)}" class="search-result-item${staggerClass}"${staggerStyle} role="option" id="search-opt-${rowIdx}" aria-selected="false" data-search-row data-search-link>
-            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low" })}</div>
+            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb, useDataSrc: false }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low", useDataSrc: false })}</div>
             <div class="search-result-body">
               <div class="search-result-title clamp clamp-2">${highlightMatchedTitle(it.title, tokens)}</div>
               ${metaHtml}
@@ -2871,8 +2897,8 @@
         const durationSec = resolveDurationSec(item, index);
         const durationText = durationSec > 0 ? formatDuration(durationSec) : "";
         const isListPage = Boolean(opts && opts.isListPage);
-        const loading = isListPage && index < 4 ? "eager" : "lazy";
-        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
+        const loading = isListPage && index === 0 ? "eager" : "lazy";
+        const fetchpriority = isListPage && index === 0 ? "high" : "low";
 
         const posterImgHtml = ytThumbImg(item.thumb || fallback, item.title, {
           fallback,
@@ -2917,8 +2943,8 @@
           ? showcaseMeta.fit
           : (book.fit === "vertical" || book.fit === "landscape" ? book.fit : "landscape");
         const cardThumb = (showcaseMeta && showcaseMeta.thumb) || book.thumb || safeLocal(fallback);
-        const seriesLoading = index < 4 ? "eager" : "lazy";
-        const seriesFp = index === 0 ? "high" : (index < 4 ? "" : "low");
+        const seriesLoading = index === 0 ? "eager" : "lazy";
+        const seriesFp = index === 0 ? "high" : "low";
         const seriesImgHtml = expImg(cardThumb, cardTitle, {
           className: `exp-cf-img exp-cf-img--${fit} media-cover`,
           width: 480,
@@ -2956,8 +2982,8 @@
         const durationSec = resolveDurationSec(item, index);
         const durationText = durationSec > 0 ? formatDuration(durationSec) : "";
         const isListPage = Boolean(opts && opts.isListPage);
-        const loading = isListPage && index < 4 ? "eager" : "lazy";
-        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
+        const loading = isListPage && index === 0 ? "eager" : "lazy";
+        const fetchpriority = isListPage && index === 0 ? "high" : "low";
 
         return `
           <a href="${escHtml(route)}" class="qa-bubble reveal" style="transition-delay:${delay}ms">
@@ -2992,8 +3018,8 @@
         const durationSec = resolveDurationSec(item, index);
         const durationText = durationSec > 0 ? formatDuration(durationSec) : "";
         const isListPage = Boolean(opts && opts.isListPage);
-        const loading = isListPage && index < 4 ? "eager" : "lazy";
-        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
+        const loading = isListPage && index === 0 ? "eager" : "lazy";
+        const fetchpriority = isListPage && index === 0 ? "high" : "low";
 
         return `
           <a href="${escHtml(route)}" class="pick-card reveal" style="transition-delay:${delay}ms">
@@ -4023,8 +4049,8 @@
                     mode: "meta",
                     compact: true,
                     revealIndex: i,
-                    loading: i < 3 ? "eager" : "lazy",
-                    fetchpriority: i < 3 ? "" : "low"
+                    loading: "lazy",
+                    fetchpriority: "low"
                   })).join("")}
                 </div>
                 <div class="pagination-wrap" data-two-row-pagination data-pagination-label="ترقيم صفحات أرشيف الخطب" data-initial-page="${parsedPage}" hidden></div>
@@ -4697,8 +4723,8 @@
         const coverVideoId = getSeriesCoverVideoId(pl);
         const seriesCoverSource = coverVideoId || pl.realCover || baseCover;
         const isListPage = Boolean(opts && opts.isListPage);
-        const loading = isListPage && index < 4 ? "eager" : "lazy";
-        const fetchpriority = isListPage ? (index === 0 ? "high" : (index < 4 ? "" : "low")) : "low";
+        const loading = isListPage && index === 0 ? "eager" : "lazy";
+        const fetchpriority = isListPage && index === 0 ? "high" : "low";
         const seriesImgHtml = ytThumbImg(seriesCoverSource, pl.title, {
           localCover: baseCover,
           fallback,
@@ -4984,8 +5010,8 @@
                     mode: "meta",
                     compact: true,
                     revealIndex: i,
-                    loading: i < 4 ? "eager" : "lazy",
-                    fetchpriority: i === 0 ? "high" : (i < 4 ? "" : "low")
+                    loading: i === 0 ? "eager" : "lazy",
+                    fetchpriority: i === 0 ? "high" : "low"
                   })).join("")}
                 </div>`;
         const breadcrumbs = [{ label: "الرئيسية", route: "#/" }, { label: title }];
@@ -6298,13 +6324,16 @@ function renderAboutWall() {
     pool.push(pool[pool.length % Math.max(1, seen.size || 1)]);
   }
   const makeTile = (item, isFocal) => {
+    const deferAttr = (src) => (!pageLoadIdleDone && src && !String(src).startsWith("data:"))
+      ? `src="${LAZY_IMG_PX}" data-src="${escHtml(src)}"`
+      : `src="${escHtml(src)}"`;
     if (isFocal) {
-      return `<div class="about-wall-tile about-wall-tile--focal"><img src="${escHtml(item)}" alt="" width="448" height="252" loading="lazy" decoding="async" fetchpriority="low"></div>`;
+      return `<div class="about-wall-tile about-wall-tile--focal"><img ${deferAttr(item)} alt="" width="448" height="252" loading="lazy" decoding="async" fetchpriority="low"></div>`;
     }
     if (item.ytId) {
       return `<div class="about-wall-tile">${ytThumbImg(item.ytId, "", { small: true, width: 320, height: 180, loading: "lazy", fetchpriority: "low", fallback: sheikhSrc })}</div>`;
     }
-    return `<div class="about-wall-tile"><img src="${escHtml(item.src)}" alt="" width="320" height="180" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer"></div>`;
+    return `<div class="about-wall-tile"><img ${deferAttr(item.src)} alt="" width="320" height="180" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer"></div>`;
   };
   const isNarrow = typeof window !== "undefined" && (window.matchMedia ? window.matchMedia("(max-width: 639px)").matches : window.innerWidth < 640);
   const allRows = [
@@ -6440,7 +6469,8 @@ function renderExplanationShowcase() {
       className: `exp-cf-img exp-cf-img--${it.fit || "landscape"} media-cover`,
       width: imgW,
       height: imgH,
-      loading: "lazy"
+      loading: "lazy",
+      fetchpriority: "low"
     });
     return `
     <div class="exp-cf-card${it.placeholder ? " is-placeholder" : ""}${i === 0 ? " is-active" : ""}" data-exp-slide="${i}" data-exp-id="${escHtml(String(it.id))}" data-exp-route="${escHtml(it.route)}" data-exp-title="${escHtml(it.title)}" data-exp-badge="${escHtml(it.badge)}" data-exp-desc="${escHtml(it.desc)}" data-exp-thumb="${escHtml(it.thumb)}" data-exp-fallback="${escHtml(it.fallback)}" data-exp-fallback-2="${escHtml(it.fallback2 || "")}" data-exp-fit="${escHtml(it.fit || "landscape")}" data-exp-placeholder="${it.placeholder ? "1" : "0"}" role="group" aria-roledescription="slide" tabindex="${i === 0 ? "0" : "-1"}" aria-label="السلسلة ${i + 1} من ${items.length}: ${escHtml(it.title)}"${i === 0 ? "" : " inert"}>
@@ -7574,8 +7604,11 @@ function initQaHomeCarousel(root) {
           else console.info("لا توجد حاويات تمرير داخلية");
         } catch {}
       }
-      function runDeferredAppLayout(token, app) {
+      function runDeferredAppLayout(token, app, route) {
         if (token !== postPaintToken || !app) return;
+        pageLoadIdleDone = true;
+        observeLazyImages(app);
+        if (route) initSelectionsYouTube(app, route);
         initCarousels(app);
         initTocScroll(app);
         if (scrollControlsInitialized) {
@@ -7641,15 +7674,15 @@ function initQaHomeCarousel(root) {
         initKhutabPagination(app);
         initTwoRowPagination(app);
         initSelectionsFilter(app);
-        initSelectionsYouTube(app, route);
         initContactForms(app);
         initReveal(app);
         initTimelines(app);
         initHeroDescSync(app);
-        const sched = typeof window.requestIdleCallback === "function"
-          ? (fn) => window.requestIdleCallback(fn, { timeout: 300 })
-          : (fn) => window.setTimeout(fn, 1);
-        sched(() => runDeferredAppLayout(token, app));
+        if (pageLoadIdleDone) {
+          runDeferredAppLayout(token, app, route);
+        } else {
+          afterWindowLoadIdle(() => runDeferredAppLayout(token, app, route));
+        }
       }
 
       /* Bootstrap */
