@@ -256,13 +256,40 @@
         return extractYouTubeThumbId(pl.realCover || pl.cover || pl.thumb || "");
       }
 
+      const YT_NO_MAXRES_KEY = "ytNoMaxresIds";
+      const ytNoMaxres = Object.create(null);
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          const rawNoMax = sessionStorage.getItem(YT_NO_MAXRES_KEY);
+          if (rawNoMax) {
+            const parsedNoMax = JSON.parse(rawNoMax);
+            if (parsedNoMax && typeof parsedNoMax === "object") {
+              Object.keys(parsedNoMax).forEach((k) => {
+                if (parsedNoMax[k]) ytNoMaxres[k] = 1;
+              });
+            }
+          }
+        }
+      } catch {}
+
+      function markYtNoMaxres(videoId) {
+        const id = extractYouTubeVideoId(videoId);
+        if (!id || ytNoMaxres[id]) return;
+        ytNoMaxres[id] = 1;
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem(YT_NO_MAXRES_KEY, JSON.stringify(ytNoMaxres));
+          }
+        } catch {}
+      }
+
       function ytThumbUrl(videoId, variant) {
         const id = extractYouTubeVideoId(videoId);
         if (!id) return "";
         const enc = encodeURIComponent(id);
-        if (variant === "maxres.jpg") return `https://i.ytimg.com/vi/${enc}/maxresdefault.jpg`;
         if (variant === "mq.webp") return `https://i.ytimg.com/vi_webp/${enc}/mqdefault.webp`;
         if (variant === "mq.jpg") return `https://i.ytimg.com/vi/${enc}/mqdefault.jpg`;
+        if (ytNoMaxres[id]) return `https://i.ytimg.com/vi_webp/${enc}/mqdefault.webp`;
         return `https://i.ytimg.com/vi_webp/${enc}/maxresdefault.webp`;
       }
 
@@ -276,12 +303,12 @@
         };
         const id = extractYouTubeVideoId(videoId);
         if (id) {
-          if (small) {
+          if (small || ytNoMaxres[id]) {
             add(ytThumbUrl(id, "mq.webp"));
             add(ytThumbUrl(id, "mq.jpg"));
           } else {
             add(ytThumbUrl(id, "maxres.webp"));
-            add(ytThumbUrl(id, "maxres.jpg"));
+            add(ytThumbUrl(id, "mq.webp"));
             add(ytThumbUrl(id, "mq.jpg"));
           }
         } else {
@@ -1754,6 +1781,10 @@
         if (!root || !root.querySelectorAll) return;
         const advanceFallback = (img) => {
           const curSrc = img.currentSrc || img.getAttribute("src") || "";
+          if (curSrc && /i\.ytimg\.com\/vi(?:_webp)?\/[^/]+\/maxresdefault\.(?:webp|jpg)/i.test(curSrc)) {
+            const failedYtId = extractYouTubeThumbId(curSrc);
+            if (failedYtId) markYtNoMaxres(failedYtId);
+          }
           let tried;
           try {
             tried = JSON.parse(img.dataset.fbTried || "[]");
@@ -1890,13 +1921,15 @@
         const isFirstHigh = isMain || Boolean(imgOpts && imgOpts.loading === "eager" && imgOpts.fetchpriority === "high");
         const loading = isFirstHigh ? "eager" : "lazy";
         const fetchpriority = isFirstHigh ? "high" : "low";
+        const isSmall = Boolean(useMqThumb || (imgOpts && imgOpts.small));
         const posterImgHtml = useExpImg
-          ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, main: isMain, loading, fetchpriority, fallback: posterFallback, style: posterStyle })
+          ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, main: isMain, small: isSmall, loading, fetchpriority, fallback: posterFallback, style: posterStyle })
           : ytThumbImg(rawPosterSrc, title || "فيديو", {
               fallback: posterFallback,
               width: 480,
               height: 270,
               main: isMain,
+              small: isSmall,
               loading,
               fetchpriority,
               style: posterStyle
@@ -2196,7 +2229,7 @@
         const arrowSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
         return `
           <a href="${escHtml(it.route)}" class="search-result-item${staggerClass}"${staggerStyle} role="option" id="search-opt-${rowIdx}" aria-selected="false" data-search-row data-search-link>
-            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb, useDataSrc: false }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low", useDataSrc: false })}</div>
+            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, small: true, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb, useDataSrc: false }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { small: true, fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low", useDataSrc: false })}</div>
             <div class="search-result-body">
               <div class="search-result-title clamp clamp-2">${highlightMatchedTitle(it.title, tokens)}</div>
               ${metaHtml}
@@ -2877,7 +2910,7 @@
         return `
           <article class="${cardClass}" style="transition-delay:${delay}ms" data-card-route="${escHtml(route)}" ${extraAttr}>
             <div class="${mediaClass}">
-              ${ytThumbImg(thumb || resolvedFallback, title, { fallback: resolvedFallback, loading, fetchpriority })}
+              ${ytThumbImg(thumb || resolvedFallback, title, { small: Boolean(compact || opts.small), fallback: resolvedFallback, loading, fetchpriority })}
               ${playGlyphHtml}
               <div class="card-hover-overlay" aria-hidden="true">
                 <span class="card-hover-circle">${ICONS.arrowLeft}</span>
@@ -2952,6 +2985,7 @@
           className: `exp-cf-img exp-cf-img--${fit} media-cover`,
           width: 480,
           height: 270,
+          small: true,
           loading: seriesLoading,
           fetchpriority: seriesFp,
           fallback
@@ -2997,7 +3031,7 @@
             <div class="qa-bubble-top">
               <div class="qa-bubble-avatar-wrap">
                 <div class="qa-bubble-avatar">
-                  ${ytThumbImg(item.thumb || fallback, item.title, { fallback, loading, fetchpriority })}
+                  ${ytThumbImg(item.thumb || fallback, item.title, { small: true, fallback, loading, fetchpriority })}
                 </div>
                 <span class="qa-bubble-play" aria-hidden="true">${ICONS.playSolid}</span>
               </div>
@@ -3028,7 +3062,7 @@
           <a href="${escHtml(route)}" class="pick-card reveal" style="transition-delay:${delay}ms">
             <div class="pick-card-media">
               <div class="pick-card-media-frame media-cover-wrap">
-                ${ytThumbImg(item.thumb || fallback, item.title, { fallback, className: "media-cover", width: 480, height: 270, loading, fetchpriority })}
+                ${ytThumbImg(item.thumb || fallback, item.title, { small: true, fallback, className: "media-cover", width: 480, height: 270, loading, fetchpriority })}
               </div>
               <span class="pick-card-play" aria-hidden="true">${ICONS.playSolid}</span>
               ${durationText ? `<span class="pick-card-duration" aria-label="${escHtml(`مدة الفيديو: ${durationText}`)}"><span class="clock-icon" aria-hidden="true">${ICONS.clock}</span><span>${escHtml(durationText)}</span></span>` : ""}
@@ -3533,7 +3567,7 @@
               <a href="${tile.route}" class="cat-circle-tile reveal" style="transition-delay:${Math.min(i, 5) * 80}ms">
                 <div class="cat-tile-circle">
                   <div class="cat-circle-media">
-                    ${ytThumbImg(tile.img || tile.fallback, tile.label, { fallback: tile.fallback, loading: "lazy", fetchpriority: "low" })}
+                    ${ytThumbImg(tile.img || tile.fallback, tile.label, { small: true, fallback: tile.fallback, loading: "lazy", fetchpriority: "low" })}
                   </div>
                   <span class="cat-tile-badge" aria-hidden="true">${tile.icon}</span>
                 </div>
@@ -4246,7 +4280,7 @@
             <div class="lesson-vcard-media">
               <div class="lesson-vcard-media-frame">
                 <div class="lesson-vcard-img-wrap media-cover-wrap">
-                  ${expImg(video.thumb || resolvedFallback, video.title, { className: "media-cover", width: 480, height: 270, loading: index === 0 ? "eager" : "lazy", fetchpriority: index === 0 ? "high" : "low", fallback: resolvedFallback })}
+                  ${expImg(video.thumb || resolvedFallback, video.title, { className: "media-cover", width: 480, height: 270, small: true, loading: index === 0 ? "eager" : "lazy", fetchpriority: index === 0 ? "high" : "low", fallback: resolvedFallback })}
                 </div>
                 <span class="lesson-vcard-play" aria-hidden="true">${ICONS.playSolid}</span>
                 ${durationText ? `<span class="lesson-vcard-duration"><span class="clock-icon" aria-hidden="true">${ICONS.clock}</span><span>${escHtml(durationText)}</span></span>` : ""}
@@ -4729,6 +4763,7 @@
         const loading = isListPage && index === 0 ? "eager" : "lazy";
         const fetchpriority = isListPage && index === 0 ? "high" : "low";
         const seriesImgHtml = ytThumbImg(seriesCoverSource, pl.title, {
+          small: true,
           localCover: baseCover,
           fallback,
           className: "media-cover",
@@ -4765,6 +4800,7 @@
         const dateText = formatGregorian(video.date);
         const imgStyle = video.isStaticThumb ? (video.isShort ? "width:100%;aspect-ratio:16/9;object-fit:contain;object-position:center;background:#3E2A1E;transform:none;" : "") : "";
         const videoImgHtml = ytThumbImg(videoSource || resolvedFallback, video.title, {
+          small: true,
           localCover: video.fallbackThumb || "",
           fallback: resolvedFallback,
           className: video.isStaticThumb && video.isShort ? "" : "media-cover",
