@@ -1,0 +1,77 @@
+name: Optimize images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.png'
+      - '**.jpg'
+      - '**.jpeg'
+      - '**.webp'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install sharp
+        run: npm install --no-save sharp
+
+      - name: Create WebP versions (360 and 720 wide)
+        run: |
+          cat > optimize.cjs <<'JS'
+          const sharp = require('sharp');
+          const fs = require('fs');
+          const path = require('path');
+          const widths = [360, 720];
+          const skip = new Set(['node_modules', '.git', '.github', 'opt']);
+          function findDirs(dir, found = []) {
+            for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+              if (!e.isDirectory() || skip.has(e.name)) continue;
+              const full = path.join(dir, e.name);
+              if (e.name.toLowerCase() === 'aistudio') found.push(full);
+              findDirs(full, found);
+            }
+            return found;
+          }
+          (async () => {
+            const dirs = findDirs('.');
+            if (!dirs.length) { console.log('No aistudio images folder found. Nothing to do.'); return; }
+            for (const root of dirs) {
+              console.log('Processing', root);
+              const out = path.join(root, 'opt');
+              const files = fs.readdirSync(root).filter(f => /\.(png|jpe?g|webp)$/i.test(f));
+              if (files.length) fs.mkdirSync(out, { recursive: true });
+              for (const f of files) {
+                const name = path.parse(f).name;
+                const src = path.join(root, f);
+                const meta = await sharp(src).metadata();
+                for (const w of widths) {
+                  if (meta.width <= w * 1.05) continue;
+                  const target = path.join(out, `${name}-${w}.webp`);
+                  if (fs.existsSync(target)) continue;
+                  await sharp(src).resize({ width: w, withoutEnlargement: true }).webp({ quality: 75 }).toFile(target);
+                  console.log('created', target);
+                }
+              }
+            }
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
+          node optimize.cjs
+          rm optimize.cjs
+
+      - name: Commit the new files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*/opt/*-360.webp' '*/opt/*-720.webp'
+          git diff --cached --quiet || (git commit -m "chore: add optimized WebP images" && git push)

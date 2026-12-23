@@ -1,0 +1,8 @@
+{
+  "name": "د. أويس منصور",
+  "description": "الموقع الرسمي للدكتور أويس منصور: خطب الجمعة، وشروح الكتب، والبرامج، والأسئلة، والمختارات في مكان واحد.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

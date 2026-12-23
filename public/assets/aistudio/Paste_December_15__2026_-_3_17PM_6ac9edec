@@ -1,0 +1,286 @@
+Build the official website of Dr. Owais Mansour ("د. أويس منصور", working title), a hadith scholar (doctorate in Hadith and its sciences, per his YouTube channel @OwaisMansourOfficial) whose channel centres on the Friday sermon (khutba) in Egypt and on lessons. The single idea behind the site: one calm, well-organised home for his Friday sermons, book explanations, programs, Q&A and curated picks, where every page points the visitor to the Belal Islamic mobile app. Deliver ONE self-contained `index.html` file: vanilla HTML, CSS and JavaScript, no framework, no build step, a hash router (`#/...`) that renders 9 main pages and 7 detail pages from mock data held in a JS object. The site is Arabic only (`<html lang="ar" dir="rtl">`), mobile-first, in formal Arabic of the kind used on Islamic websites. THEME: the only visual reference is the attached screen recording of an Islamic template called "Ibadah". Reproduce its look and feel only: floating green rounded nav bar, amber pill buttons, arch-shaped image cards with a round amber date badge, a serif display font for headings, centred section headers with a small amber mosque icon, alternating white and pale-grey sections with faint mosque line art, a green rounded call-to-action band, and a dark-green patterned footer. All the exact values below were measured from that recording. Do NOT copy its content or features: no English text, prayer times, donations, courses, prices, podcast badges, countdown, audio player, stats counters, search, newsletter or "new" badges. Ignore any earlier design references. Rebuild every behaviour with the same numbers. Values marked (default) were not in the source. Output only the complete file, no commentary.
+
+Hard scope rules (from the project owner):
+- Build ONLY the pages and sections listed in section 5. Do NOT add: search, newsletter subscription, book download button, floating Belal button, hadith of the day, hadith share card, auto-fetch from YouTube, reminders, timestamps, watch-resume, CMS, donations, stats counters, prayer times, breadcrumbs, pagination.
+- Do NOT invent facts about the Sheikh (university, teachers, books, birth date, biography). Do NOT write any Quran verse, hadith, fatwa or scholarly claim. All sermon, book, program and answer text is clearly marked placeholder text.
+
+## 1. Libraries
+
+None. No JS or CSS libraries. Failsafe: not applicable; every behaviour is vanilla. YouTube videos use a plain `<iframe>` (section 6.13), so nothing else is loaded.
+
+## 2. Fonts
+
+| Family | Use | Weights | Source |
+|---|---|---|---|
+| Amiri | All headings (hero H1, page H1, H2, card titles, footer headings, wordmark) and Sharia text blocks (sermon text, book explanation text, answers, book overview). It plays the role of the template's serif display font. | 400, 700 | Google Fonts |
+| Tajawal | Body, UI, nav, buttons, eyebrow labels, meta, forms. It plays the role of the template's rounded sans-serif. | 400, 500, 700, 800 | Google Fonts |
+
+Load with:
+`<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">`
+Failsafe stacks: Tajawal → `"Tajawal", Tahoma, "Segoe UI", sans-serif`; Amiri → `"Amiri", "Traditional Arabic", "Times New Roman", serif`. `font-display: swap` (already in the URL).
+
+## 3. Head, tokens and scaling
+
+- `<title>`: `د. أويس منصور` (default). Meta description (default): `الموقع الرسمي للدكتور أويس منصور: خطب الجمعة، وشروح الكتب، والبرامج، والأسئلة، والمختارات في مكان واحد.` Also `<meta name="viewport" content="width=device-width, initial-scale=1">` and `<meta name="theme-color" content="#317133">`.
+- On every route change set `document.title` to `{page title} | د. أويس منصور` (default).
+
+**Color tokens** (CSS custom properties on `:root`; dark overrides on `html[data-theme="dark"]`). Light values were sampled from the recording.
+
+| Token | Light | Dark (default) | Role |
+|---|---|---|---|
+| `--green` | #317133 | #2A622C | floating nav bar, green accents, hover overlay |
+| `--green-band` | #2A682A | #245A26 | Belal banner band |
+| `--amber` | #F9BC2C | #F9BC2C | buttons, date badges, icons, active states |
+| `--amber-line` | #E8BB48 | #E8BB48 | outline buttons, outlined icon circles |
+| `--amber-soft` | #FEF6D6 | #3A3418 (default) | soft highlight panel (latest-khutba excerpt) |
+| `--topbar` | #25160A | #25160A | thin top bar (message banner) |
+| `--forest` | #0F1D13 | #0A140D (default) | footer, inner hero background, drawer |
+| `--bg` | #FFFFFF | #101A13 (default) | main section background |
+| `--bg-alt` | #F4F4F4 | #15241A (default) | alternate section background |
+| `--surface` | #FFFFFF | #1B2B20 (default) | cards, form card |
+| `--text` | #1A1A1A (default) | #F2F2EA (default) | text |
+| `--muted` | #6B6B6B (default) | #B5BDB3 (default) | dates, meta |
+| `--border` | #E6E6E6 (default) | rgba(255,255,255,.12) (default) | card and input borders |
+| `--lineart` | #B9C7CB (default) | #3B5240 (default) | mosque line art strokes |
+| `--on-dark` | #FFFFFF | #FFFFFF | text on green or forest |
+| `--danger` | #C0392B (default) | #E0715F (default) | form errors |
+
+Light theme is default (default). Dark mode is a toggle (6.11).
+
+**Root font-size (rem system):** `html { font-size: clamp(15px, 14px + 0.25vw, 17px); }` (default) → 15px at 390px, about 16px at 768, about 16.6px at 1024, 17px at 1440. All sizes below are rem unless stated.
+
+**Breakpoints (default):** phone < 640px; tablet 640–1023px; desktop ≥ 1024px. Full nav at ≥ 1200px; below 1200px the hamburger drawer.
+
+**Reset (default):** `*,*::before,*::after{box-sizing:border-box}`; `body,h1,h2,h3,p,ul,ol,figure{margin:0}`; `ul,ol{padding:0;list-style:none}`; `img,svg,video,iframe{display:block;max-width:100%}`; `button,input,textarea{font:inherit;color:inherit}`; `button{cursor:pointer;background:none;border:0}`; `a{color:inherit;text-decoration:none}`; `html{-webkit-text-size-adjust:100%}`; `body{background:var(--bg);color:var(--text);font-family:Tajawal,...;line-height:1.9}`; use CSS logical properties (`margin-inline-start`, `padding-inline`, `inset-inline-end`, `border-start-end-radius`...) so RTL needs no overrides. Focus: `:focus-visible{outline:2px solid var(--amber);outline-offset:2px}`.
+
+**Layout (default):** container `max-width:75rem; margin-inline:auto; padding-inline:2rem` desktop, `1.5rem` tablet, `1.25rem` phone. Section vertical padding 6rem desktop / 4.5rem tablet / 3.5rem phone. Grid gap 1.75rem (1.25rem phone).
+
+**Shape tokens (the template's signature, default values):**
+- `--r-arch`: `border-top-left-radius:999px; border-top-right-radius:999px; border-bottom-left-radius:1.25rem; border-bottom-right-radius:1.25rem` (an arch: the top is a full semicircle). Used for card images and category tiles.
+- `--r-card`: 1.25rem. `--r-input`: 0.75rem. `--r-nav`: 0.9rem. Buttons and chips: 999px.
+- `--r-leaf`: `border-start-start-radius:0; border-start-end-radius:5rem; border-end-end-radius:0; border-end-start-radius:5rem` (4rem on phone). Used for the featured-khutba video frame and the About image.
+- `--r-band`: one small corner and three big ones: `border-start-start-radius:1.25rem; border-start-end-radius:7rem; border-end-end-radius:7rem; border-end-start-radius:7rem` (4rem on phone). Used for the Belal banner band.
+- Shadows: card rest `0 2px 10px rgba(0,0,0,.06)`; card hover `0 14px 30px rgba(0,0,0,.14)`; nav `0 6px 20px rgba(0,0,0,.25)`.
+
+**Type styles (all sizes (default))**
+
+| Style | Font / weight | Desktop | Tablet | Phone | Line-height |
+|---|---|---|---|---|---|
+| Hero H1 (Home) | Amiri 700 | 4rem | 3rem | 2.25rem | 1.35 |
+| Page H1 (inner hero) | Amiri 700 | 3.25rem | 2.5rem | 2rem | 1.35 |
+| H2 section title | Amiri 700 | 2.75rem | 2.25rem | 1.875rem | 1.4 |
+| H3 card title | Amiri 700 | 1.375rem | 1.3rem | 1.25rem | 1.5 |
+| Eyebrow (small label above H2) | Tajawal 500 | 0.9375rem | 0.9375rem | 0.875rem | 1.5 |
+| Body | Tajawal 400 | 1.0625rem | 1rem | 1rem | 1.9 |
+| Sharia text | Amiri 400 | 1.5rem | 1.375rem | 1.25rem | 2.1 |
+| Meta (date, labels) | Tajawal 500 | 0.875rem | 0.875rem | 0.875rem | 1.5 |
+| Button | Tajawal 700 | 0.9375rem | 0.9375rem | 0.9375rem | 1 |
+| Nav link | Tajawal 500 | 0.9375rem | 1.0625rem (drawer) | 1.0625rem (drawer) | 1.4 |
+
+Other rules (default): headings `text-wrap: balance`; card titles clamp to 2 lines; min tap target 2.75rem; Arabic-Indic digits come from `Intl` with `ar-EG`.
+
+## 4. Assets
+
+No image or video is available yet. Use a `CONFIG` object with empty strings and a fallback, never an invented URL.
+
+```js
+const CONFIG = {
+  siteTitle: "د. أويس منصور",
+  placeholderVideoId: "",      // user fills: an 11-character YouTube video ID
+  youtubeChannel: "https://www.youtube.com/@OwaisMansourOfficial",
+  belal: {
+    appStore: "https://apps.apple.com/eg/app/belal-%D8%A8%D9%84%D8%A7%D9%84/id6792458804",
+    googlePlay: "https://play.google.com/store/apps/details?id=com.digitalbondmena.belal&pcampaignid=web_share"
+  },
+  contactEndpoint: "",         // empty = no network call (section 6.15)
+  images: { logo:"", heroHome:"", heroArt:"", aboutPortrait:"", belalIcon:"",
+            bookCovers:[], bookSlides:[], khutbaThumbs:[], explainThumbs:[],
+            programThumbs:[], questionThumbs:[], selectionThumbs:[], categoryTiles:[] }
+};
+```
+
+| Asset | Shows | Size | Source / fallback |
+|---|---|---|---|
+| Logo | Sheikh's logo, provided later | height 2.5rem | `CONFIG.images.logo`. Fallback (default): a small amber arch-and-crescent emblem (inline SVG, 2.25rem) followed by the wordmark `د. أويس منصور` in Amiri 700, white, 1.5rem |
+| Home hero image | Wide dark mosque/atmosphere photo | 1920×1080 (default) | `CONFIG.images.heroHome`; fallback: `--forest` background with the green pattern |
+| Hero art | Large amber decorative calligraphy on the opposite side of the headline (the template shows a big amber calligraphy; transparent PNG/SVG) | height about 60% of the hero | `CONFIG.images.heroArt`; fallback: render nothing |
+| About portrait | Portrait of the Sheikh | 4:5 | `CONFIG.images.aboutPortrait`; fallback placeholder |
+| Card images | Arch-top images 4:5 for video cards; book covers 3:4 rectangular | n/a | `CONFIG.images.*`; fallback placeholder |
+| Category tile images | Arch-top, 4:5 | n/a | `CONFIG.images.categoryTiles`; fallback placeholder |
+| Belal app icon | App icon in the banner | 4.5rem square | `CONFIG.images.belalIcon`; fallback: white circle with an inline-SVG crescent in `--green` |
+| Pattern (on green/forest) | Islamic geometric pattern, white, very low opacity | 80×80 tile | Inline SVG data URI (default): `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'><g fill='none' stroke='#FFFFFF' stroke-opacity='.07' stroke-width='1'><path d='M40 4 L50 30 L76 40 L50 50 L40 76 L30 50 L4 40 L30 30 Z'/><circle cx='40' cy='40' r='10'/></g></svg>`. Used on the Belal band, inner hero, footer and drawer |
+| Mosque line art | Faint mosque skyline at the bottom of some sections, stroke `--lineart` | 1200×160 viewBox, width 100%, height 10rem | Inline SVG (default): `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 160' fill='none' stroke='#B9C7CB' stroke-width='2'><path d='M0 159H1200'/><path d='M120 159V110a40 40 0 0 1 80 0V159'/><path d='M160 70V40'/><path d='M300 159V90a70 70 0 0 1 140 0V159'/><path d='M370 20V0'/><path d='M500 159V60h14V159'/><path d='M507 60V30'/><path d='M620 159V100a60 60 0 0 1 120 0V159'/><path d='M680 40V20'/><path d='M840 159V50h14V159'/><path d='M847 50V24'/><path d='M960 159V105a50 50 0 0 1 100 0V159'/></svg>`, used with `opacity:.5` |
+| Section icon | Small amber mosque outline above each section title | 2rem | Inline SVG (default): outline of one dome and two minarets, stroke `--amber`, no fill |
+| Store buttons | App Store and Google Play | height 3rem | Styled amber pill buttons (text plus small inline SVG), not official badge images; links from `CONFIG.belal`, `target="_blank" rel="noopener"` |
+| Videos | YouTube embeds | 16:9 | `CONFIG.placeholderVideoId`; if empty, the video placeholder (6.13) |
+| Theme reference | Screen recording of the "Ibadah" template | n/a | Attached by the user; style only |
+
+**Placeholder block (default):** `div.ph` with `background: linear-gradient(135deg, #317133, #0F1D13)`, the white pattern at 2× opacity on top, and a centred inline-SVG icon (image, book or play) in `--amber` at 60% opacity. Every `<img>` uses `loading="lazy"`, Arabic `alt`, and `onerror` that swaps it for `.ph`.
+
+## 5. Page structure, top to bottom
+
+### 5.0 Global fixed and shared elements
+
+1. **Message banner = top bar** (not sticky; scrolls away): height 2.25rem, `--topbar` background, white text 0.8125rem Tajawal 500. Three groups across the width: at the start (right) an amber crescent icon and today's Hijri date (6.12); in the centre a small outlined amber YouTube icon link to `CONFIG.youtubeChannel` (1.25rem; this replaces the template's social icons, the others are not provided); at the end (left) an amber small star icon and the message text (default) `الموقع الرسمي للدكتور أويس منصور`. Phone: show only the Hijri date group, centred.
+2. **Nav bar** (floating green bar): `position:sticky; top:.75rem; z-index:50`; height 4.25rem desktop / 3.75rem phone; background `--green`; radius `--r-nav`; margin-inline 1.5rem (0.75rem phone); it sits on top of the hero (the hero starts right under the top bar, and the bar floats 0.75rem below it over the hero image, as in the template); shadow `nav`. Order from the right (RTL start): logo/wordmark, the links (white, Tajawal 500), then at the far left a 2.5rem circular theme toggle (1px `rgba(255,255,255,.35)` border, white icon) preceded by a 1px × 1.75rem `rgba(255,255,255,.35)` divider. 9 links in this order (labels default where noted):
+
+| # | Label | Route |
+|---|---|---|
+| 1 | الرئيسية | `#/` |
+| 2 | عن الدكتور | `#/about` |
+| 3 | الكتب | `#/books` |
+| 4 | خطب الجمعة | `#/khutab` |
+| 5 | شروحات الكتب | `#/book-explanations` |
+| 6 | البرامج | `#/programs` |
+| 7 | الأسئلة والنقاشات (default label) | `#/questions` |
+| 8 | مختارات (default label; the source also says "اخترنا لك") | `#/selections` |
+| 9 | تواصل معنا | `#/contact` |
+
+Active link: `--amber` text colour with a 2px amber underline 0.35rem below the text. Hover: text turns `--amber`, 200ms. Below 1200px the links are replaced by a hamburger (3 white lines, 1.5rem) that opens the drawer (6.6).
+3. **Theme toggle**: as above, sun/moon inline SVG, `aria-label="تبديل الوضع الليلي"`.
+4. **Scroll-to-top button** (theme element): fixed, bottom-end corner (`inset-block-end:1.5rem; inset-inline-end:1.5rem`), 3rem white circle with a dark up-arrow and a 3px progress ring around it (ring colour `--green`, the ring fills clockwise from 0 to 100% as the page scrolls). Hidden (opacity 0, pointer-events none) while `scrollY < 300`; click scrolls to the top (smooth; instant under reduced motion).
+5. **Toast**: a fixed pill at the bottom centre, 1.5rem above the bottom edge, `--forest` background, white text, amber 2px left border, for "تم نسخ الرابط".
+6. **Section header** (used by every home section and the list sections): centred stack: the amber mosque icon (2rem), the eyebrow (Tajawal 500, `--text` at 80%), the H2 (Amiri 700). Margin-bottom 3rem.
+7. **Hero (inner pages)**: starts under the top bar, so it passes behind the floating nav; height 19rem desktop / 16rem tablet / 13rem phone (this includes the nav overlap); `--forest` background with the white pattern and a soft left-to-right gradient `linear-gradient(135deg, #0F1D13, #1F4A21)`; the H1 in white, centred, with the description (optional, white at 80%, max-width 40rem) below. Used by every list page, About, Contact, Book Details (slider) and the Books Explain series page.
+8. **Card** (used in every card grid): `--surface`, radius `--r-card`, 1px `--border`, shadow `card rest`, padding 0.75rem. Image: arch-top shape (`--r-arch`), aspect 4/5 desktop (5/4 on phone to save height), `overflow:hidden`. **Date badge**: 4.25rem amber circle overlapping the image's top-start corner (`inset-block-start:1.25rem; inset-inline-start:1.25rem`), the day number in Tajawal 800 1.5rem and, below it, the month and year in 0.6875rem; text `--text` dark (`#1A1A1A` in both themes). Body padding 1rem 0.5rem 0.5rem: H3 title (2-line clamp) then a meta row with a small amber calendar icon plus the Gregorian date (`Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long',year:'numeric'})`) and a share icon button (2.5rem circle, 2px `--amber-line` border, `--text` icon). Hover overlay on the image: `rgba(49,113,51,.6)` fading in with a centred 3.5rem circle (2px amber border, white arrow icon). Where the board says "button المزيد", the card body instead has a pill button `المزيد` (outline style, 6.4) and no date row. Cards without dates (Books) have no badge. Clicking anywhere else on the card goes to its detail route.
+9. **Card grid**: 3 columns ≥ 1024px, 2 columns 640–1023px, 1 column < 640px.
+10. **Belal App Banner** (on every page): a section on `--bg` background containing one large band: `--green-band` background with the pattern, radius `--r-band`, padding 3rem desktop / 2.25rem phone, margin-inline = container padding. Desktop layout (RTL): app icon (right), the text block (title `حمّل تطبيق بلال` in Amiri 700 2.25rem white, line `تطبيق إسلامي للجوال` (default) in white at 85%), and at the far left the two amber pill buttons `App Store` and `Google Play` (3rem tall, dark text) side by side. Phone: stacked and centred.
+11. **Contact component** (`تواصل معنا`): section on `--bg-alt` with the section header, then a form card (`--surface`, radius `--r-card`, padding 2rem, max-width 40rem, centred, shadow `card rest`). Fields in order: الاسم (text), البريد الإلكتروني (email), الجوال (tel), الرسالة (textarea, 5 rows). Inputs: height 3rem, 1px `--border`, radius `--r-input`, white (dark theme: `--bg`) background; focus: 2px `--green` border. Submit: amber pill button `إرسال`. Validation and success: 6.15. At the bottom of this section the mosque line art (opacity .5) sits behind the card.
+12. **Footer** (every page): `--forest` background with the white pattern at 2× opacity, padding 4rem 0 0. Desktop top row: the logo/wordmark with the line `الموقع الرسمي` (amber, 0.9375rem) on the start side. Below a 1px `rgba(255,255,255,.12)` line, 3 columns: column 1 title `تواصل معنا` (Amiri 700 1.375rem, white) with the YouTube link as a 2.5rem circle with a 2px `--amber-line` border and an amber icon; column 2 title `الأقسام` with the 9 nav links in two sub-columns, each link preceded by an amber chevron `‹` (white text 0.9375rem); column 3 title `تطبيق بلال` with the two store links and the same chevron style. Bottom bar: above a 1px line, `© 2026 د. أويس منصور. جميع الحقوق محفوظة.` (default), 0.875rem, white at 70%, centred; leave room for the scroll-to-top button. Phone: single column. No newsletter and no contact details (none provided).
+
+### 5.1 Home (`#/`), top to bottom (section backgrounds alternate as listed)
+
+1. Message banner (top bar). 2. Nav bar.
+3. **Hero** (image background): min-height 40rem desktop / 34rem tablet / 28rem phone, starts directly under the top bar (the floating nav overlaps its top). Background `heroHome` (`object-fit:cover`) or the fallback; overlay `linear-gradient(to left, rgba(10,8,5,.75), rgba(10,8,5,.25))` (dark on the start side where the text is). Content aligned to the start (right), vertically centred, max-width 34rem: H1 (default text) `الموقع الرسمي للدكتور أويس منصور` in white; description (default, derived from the brief) `خطب الجمعة، وشروح الكتب، والبرامج، والأسئلة في مكان واحد منظم.` in white. No button (the board lists image, title, description only). On the opposite side (left) the `heroArt` image, amber, height 60% of the hero, hidden below 1024px. Padding-block-start 7rem so the text clears the floating nav.
+4. **About** (`--bg`): two columns desktop (text on the right, image on the left), stacked on phone with the image first. Image `aboutPortrait`, 4:5, shape `--r-leaf`, with a 1rem offset `--amber` outline shape behind it (`position:absolute; inset:1rem -1rem -1rem 1rem; border:2px solid var(--amber-line); border-radius:inherit; z-index:-1`). Section header (eyebrow `تعرّف على الدكتور`, H2 `عن الدكتور`) aligned to the start. Description (default, sourced facts only): `الدكتور أويس منصور، حاصل على الدكتوراه في الحديث وعلومه. يقدّم خطب الجمعة والدروس العلمية.` Outline button `المزيد عن الدكتور` (default) to `#/about`.
+5. **Video categories banner** (`--bg-alt`; mosque line art at the bottom): section header (eyebrow `تصفح المحتوى` (default), H2 `أقسام المحتوى المرئي` (default)). Five arch tiles (like the template's "Pillars" row): each is an arch-top image (4:5), a 4rem amber circle badge overlapping the top-start corner with a white-stroked dark inline-SVG icon (play, book, graduation cap, question mark, star), and below the image the label in Amiri 700 1.375rem on a white card bottom with a rounded bottom (`--r-arch` applies to the whole tile). Labels and links in order: خطب الجمعة → `#/khutab`; شروحات الكتب → `#/book-explanations`; البرامج → `#/programs`; الأسئلة → `#/questions`; مختارات → `#/selections`. Desktop: 5 tiles in one row, each 13.5rem wide, gap 1.5rem. Phone: horizontal scroll with `scroll-snap-type:x mandatory`, tile width 10rem, no visible scrollbar. No Books tile.
+6. **Khutab section** (`--bg`; mosque line art at the bottom): section header (eyebrow `كل جمعة` (default), H2 `خطب الجمعة`). Block A, "latest khutba", laid out like the template's event block: desktop two columns (the video on the right, the details on the left), phone stacked. The video frame: 16:9, shape `--r-leaf`, with a small `--amber` ring offset like the About image. Details: a meta row with a calendar icon and the date (amber icon, `--muted` text), the title in Amiri 700 2rem, a 3-line excerpt of the sermon text in Amiri on an `--amber-soft` panel (radius `--r-card`, 1px `--amber-line` border, padding 1.25rem), then an amber pill button `مشاهدة الخطبة` to its detail. Block B, "the other khutab": a carousel of the 8 older khutab as cards (6.7) with arrows and dots. Below, a centred outline button `عرض كل الخطب` to `#/khutab`.
+7. **Book Explanations** (`--bg-alt`): section header (eyebrow `دروس علمية` (default), H2 `شروحات الكتب`); a grid of 3 cards (arch image, title, pill button `المزيد`) linking to each book's series route; below, a centred amber button `المزيد` to `#/book-explanations`.
+8. **Belal App Banner** (right after Book Explanations, as the board says).
+9. **Programs** (`--bg`): section header (eyebrow `برامج ودورات` (default), H2 `البرامج`); grid of 3 cards (arch image, title, pill button `المزيد`) linking to each program's detail route.
+10. **Questions** (`--bg-alt`; default: added because Questions is a main page and a nav item): section header (eyebrow `أسئلة وأجوبة` (default), H2 `الأسئلة والنقاشات`); grid of 3 cards (arch image, title, pill button `المزيد`).
+11. **Selections** (`مختارات`, `--bg`): section header (eyebrow `اخترنا لك`, H2 `مختارات`). One card per selection category (3 categories (default)): a card with an arch-top image, the category name in Amiri 700 1.375rem, and a bottom row with a 2.5rem circular amber arrow button and the text `اذهب`; each links to `#/selections?cat={slug}`.
+12. **Contact Us form** (Contact component, `--bg-alt`): eyebrow `راسلنا` (default), H2 `تواصل معنا`.
+13. Footer.
+
+### 5.2 About (`#/about`)
+
+1. Hero `عن الدكتور`. Below it a card overlapping the hero's bottom edge by 3rem (`--surface`, radius `--r-card`): portrait (placeholder, leaf shape), the name with title `د. أويس منصور`, and a small info card with `التخصص: الحديث وعلومه`, `الدرجة: دكتوراه`, `الجامعة: —` (not provided; show an em dash).
+2. **نبذة** (`--bg`): section header, then a 3–5 line paragraph in Amiri (default placeholder: `تُكتب هنا نبذة تعريفية بالدكتور بعد اعتمادها من فريقه.`).
+3. **المسيرة العلمية والإنجازات** (`--bg-alt`): a vertical timeline (line 2px `--amber-line`, dots 0.875rem `--amber`). Three placeholder entries: `الدراسة`, `الدكتوراه`, `التدريس`, each with `سيُضاف بعد اعتماد المعلومة من مصدر موثق.` No dates and no invented facts.
+4. **روابط للأعمال** (`--bg`): a grid of 6 links to the nav sections (الكتب، خطب الجمعة، شروحات الكتب، البرامج، الأسئلة والنقاشات، مختارات) as pill-shaped cards with a 2px `--amber-line` border and an arrow icon.
+5. Belal banner. 6. Footer.
+
+### 5.3 Books (`#/books`) and Book Details (`#/books/:id`)
+
+- **Books list**: Hero `الكتب`; card grid (`--bg`) of 6 book cards (3:4 rectangular cover with radius 0.75rem and a soft shadow instead of the arch, title, share button, no date, as in the board); Belal banner; Footer.
+- **Book Details**: 1. Hero as an image slider (note below). 2. **Book Overview** (`نبذة عن الكتاب`): title H1 and a paragraph in Amiri (default placeholder text). 3. **بيانات النشر**: a 2-column table (label/value, rows separated by 1px `--border`, label column in `--green` Tajawal 700) with rows الناشر، الطبعة، سنة النشر، عدد الصفحات (default row list); values `—`. 4. **الفهرس**: an ordered list of 6 placeholder chapters `الفصل الأول` … `الفصل السادس`, numbered with amber circles. 5. **دروس مرتبطة**: a grid of 3 video cards (arch image, title, date, share) linking to Book Explanations videos. 6. Belal banner. 7. Contact component. 8. Footer.
+- Slider hero: height 24rem desktop / 18rem phone (includes the nav overlap), 3 slides (default), the cover and two inner-page placeholders, each `object-fit:contain` on the forest background with the pattern; arrows (2.75rem circles, 2px amber border, white icon) at both sides and 3 dots (0.625rem; active 1.5rem wide, `--amber`). Behaviour: 6.8.
+
+### 5.4 Khutab (`#/khutab`) and details (`#/khutab/:id`)
+
+- **List**: 1. Hero `خطب الجمعة`. 2. **Latest khutba** (`--bg`): ONE large section visually different from the grid: the same two-column block as Home 5.1.6 Block A but larger, on a `--forest` panel with the pattern (radius `--r-band`, padding 2.5rem, text white, panel title Amiri 700 2.5rem, the excerpt panel stays `--amber-soft` with dark text, button amber). 3. **الخطب** (`--bg-alt`): section header and a card grid of the remaining 8 khutab (arch image, date badge, title, date, share). 4. Belal banner. 5. Footer.
+- **Details**: 1. Video (16:9, max-width 56rem, centred, shape `--r-leaf`). 2. Video details: H1 title (Amiri 700) and date row. 3. **نص الخطبة**: the text in Amiri inside a `--surface` card (max-width 48rem, radius `--r-card`, 1px `--border`, padding 2rem), 4 placeholder paragraphs: `يُوضع هنا نص الخطبة كاملاً بعد مراجعته علميًا.` 4. **Next/Previous**: two buttons side by side (6.14). 5. Belal banner. 6. Contact component. 7. Footer.
+
+### 5.5 Book Explanations (3 levels)
+
+- **Level 1, `#/book-explanations`**: Hero `شروحات الكتب`; card grid of 3 books (arch image, date badge, title, date, share) → series route; Belal banner; Footer.
+- **Level 2, `#/book-explanations/:bookId`** (series page, "Books Explain Page Details"): Hero (title = book name); grid of 4 video cards (arch image, date badge, title, date, share) → video route; Belal banner; Contact component (owner confirmed Contact exists at all levels); Footer.
+- **Level 3, `#/book-explanations/:bookId/:videoId`**: Video; Video details (title, date); **نص الشرح** (Amiri card); Next/Previous between the videos of the same book; Belal banner; Contact component; Footer.
+
+### 5.6 Programs (`#/programs`, `#/programs/:id`), Questions (`#/questions`, `#/questions/:id`), Selections (`#/selections`, `#/selections/:id`)
+
+- **Lists**: Hero (`البرامج` / `الأسئلة والنقاشات` / `مختارات`); card grid of 6 cards (arch image, date badge, title, date, share); Belal banner; Footer. **Selections list only**: directly above the grid, a row of filter chips `الكل` plus the 3 category names (6.16).
+- **Details** (all three identical): Video; Video details (title, date); text block (`نص البرنامج` / `نص السؤال والجواب` / `نص المادة`, Amiri card with 3 placeholder paragraphs); Next/Previous; Belal banner; Contact component; Footer.
+
+### 5.7 Contact (`#/contact`)
+
+Hero `تواصل معنا`; the Contact component (form only); Belal banner; Footer.
+
+### 5.8 Mock data (default, clearly placeholder)
+
+| Collection | Count | Title pattern | Dates |
+|---|---|---|---|
+| khutab | 9 (index 0 = latest) | `خطبة الجمعة: عنوان الخطبة {n}` | Fridays, newest first: 2026-12-11, 12-04, 11-27, 11-20, 11-13, 11-06, 10-30, 10-23, 10-16 |
+| books | 6 | `عنوان الكتاب {n}` | none shown |
+| explanation books | 3, each with 4 videos | book: `شرح كتاب {n}`; video: `الدرس {m}` | weekly, newest first, from 2026-12-08 |
+| programs | 6 | `عنوان البرنامج {n}` | weekly from 2026-12-09 |
+| questions | 6 | `عنوان السؤال {n}` | weekly from 2026-12-10 |
+| selections | 6, in 3 categories (`التصنيف الأول/الثاني/الثالث`), 2 each | `مادة مختارة {n}` | weekly from 2026-12-07 |
+
+Each item has: `id` (1-based), `title`, `date`, `video` (= `CONFIG.placeholderVideoId`), `text` (array of paragraphs), `thumb` (from `CONFIG.images`). Routes use `id`.
+
+## 6. Motion and interactions
+
+1. **Hash router.** On `hashchange` and load: parse `location.hash` into path segments and query; render the matching page into `<main id="app">`; unknown routes render Home. After rendering: `window.scrollTo(0,0)` (instant), update `document.title`, close the drawer, set the active nav link. Page entrance: `opacity 0→1` and `translateY(12px→0)`, 350ms, `cubic-bezier(.2,.7,.2,1)`.
+2. **Reveal on scroll.** `IntersectionObserver` with `threshold:0.15`, `rootMargin:"0px 0px -8% 0px"`, observed on every `.reveal` element. Before: `opacity:0; transform:translateY(24px)`. After: `opacity:1; transform:none`, 600ms, same easing. Stagger within a grid: `transition-delay = min(index,5) × 80ms`. Unobserve after the first reveal.
+3. **Card hover** (only under `@media (hover:hover)`): the green overlay on the image fades from 0 to 1 in 300ms ease and the centred arrow circle scales `0.8→1` in 300ms; the shadow goes to `card hover` in 250ms; the title colour turns `--green` (dark theme: `--amber`) in 200ms. No lift.
+4. **Buttons.** Amber pill: background `--amber`, text `#1A1A1A`, height 3rem, padding-inline 1.75rem. Hover: background `#E3A614`, 200ms. `:active`: `scale(.97)`, 120ms. Outline button: transparent, 2px `--amber-line` border, text `--text`; hover fills with `--amber` (text stays dark), 200ms.
+5. **Sticky nav shadow.** The nav is always sticky at `top:.75rem`. When `scrollY > 8` add class `.scrolled` (shadow becomes `0 10px 28px rgba(0,0,0,.35)`), 200ms; remove when `scrollY ≤ 8`. Passive listener with `requestAnimationFrame`.
+6. **Mobile drawer** (below 1200px). Opens from the right edge: panel `width:min(85vw,20rem)`, `--forest` background with the pattern, `translateX(100%)→0`, 300ms `cubic-bezier(.2,.7,.2,1)`. Backdrop `rgba(0,0,0,.5)` fades over 300ms. While open: `body{overflow:hidden}`, focus moves to the panel's close button, Tab is trapped. Closes on backdrop click, close button, `Esc`, or any link click; focus returns to the hamburger. The 9 links are stacked, each 3.25rem tall with a 1px `rgba(255,255,255,.12)` divider, white text, the active one `--amber`.
+7. **Khutab carousel.** Track: `display:flex; gap:1.75rem; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none`. Card width: `(trackWidth − 2×gap)/3` at ≥ 1024px, `(trackWidth − gap)/2` at 640–1023px, 85% on phone (next card peeks). Arrows (2.75rem circles, 2px `--amber-line` border; hover fills amber) scroll by one card: `track.scrollBy({left: dir * (cardWidth + gap), behavior:'smooth'})`. RTL: `scrollLeft` is 0 at the start (right edge) and negative toward the left, so "next" uses `dir = -1` and "previous" uses `dir = +1`. Dots: count = `ceil(cardCount / visibleCards)`; active index = `round(|scrollLeft| / (cardWidth + gap) / visibleCards)`, updated on `scroll` via `requestAnimationFrame`. An arrow gets `opacity:.35; pointer-events:none` at its end (`|scrollLeft| < 4` for previous, `|scrollLeft| > scrollWidth − clientWidth − 4` for next). Dots: 0.625rem circles in `--border`, active 1.5rem wide and `--amber`, transition 250ms; click scrolls to that page.
+8. **Book slider** (Book Details hero). Slides in a flex track moved with `translateX(index × 100%)` (RTL: verify the direction visually); transition 500ms `ease`. Autoplay every 5000ms; pause on hover and focus-within; resume on leave. Arrows and dots change the index (wraps). Touch swipe: threshold 50px horizontal and more horizontal than vertical.
+9. **Share.** Share buttons call `navigator.clipboard.writeText(url)` where `url = location.origin + location.pathname + '#/...detail route'`. Fallback without the Clipboard API: hidden `textarea`, `select()`, `document.execCommand('copy')`, remove it. On success show the toast (6.10). The click must not trigger the card's navigation (`stopPropagation`). No native share sheet (owner decision: copy link only).
+10. **Toast.** Text `تم نسخ الرابط`; enters with `opacity 0→1` and `translateY(16px→0)` in 250ms, stays 2200ms, leaves in 250ms. A new toast during the stay restarts the timer. `role="status"`, `aria-live="polite"`.
+11. **Theme toggle.** Click toggles `html[data-theme="dark"]`. Persist to `localStorage` key `theme` in `try/catch`. On load: the stored value if present, else light (default). `body`, cards, bands transition `background-color` and `color` over 250ms. The icon swaps (sun for dark, moon for light).
+12. **Hijri date.** On load build the string with `new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date()) + ' هـ'` (Umm al-Qura (default)). Wrap in `try/catch`; if it throws, hide the date group. Computed once at load.
+13. **Video component.** A 16:9 box (`aspect-ratio:16/9`, `overflow:hidden`, radius from its context). If `CONFIG.placeholderVideoId` is non-empty: show the thumbnail `https://i.ytimg.com/vi/{id}/hqdefault.jpg` with a centred 4.5rem circular amber play button (dark triangle, plus a 2px white ring at 6px offset). On click, replace it with `<iframe src="https://www.youtube-nocookie.com/embed/{id}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="{video title}">`. If the ID is empty: show `.ph` with the play icon and a caption `فيديو تجريبي` (non-clickable).
+14. **Next/Previous.** Two buttons at the ends of a row (RTL: `السابق` on the right with a right-pointing arrow, `التالي` on the left with a left-pointing arrow), amber pill style (outline style when disabled), each showing the target item's title below the label (1 line, ellipsis). They link to the adjacent item in the same collection (for Khutab, "next" = the older one). At a collection end the button is `disabled` (`opacity:.4`, no link). Phone: stacked, full width.
+15. **Contact form validation.** Validate on submit (and on `blur` after a first submit). Rules (default): name ≥ 2 characters after trim; email `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`; mobile: after removing spaces and dashes, `/^\+?\d{8,15}$/`; message ≥ 10 characters. Error text below the field in `--danger`, 0.875rem, `aria-describedby` wired; invalid field border 2px `--danger`. Valid form: disable the button, show `جارٍ الإرسال…` for 600ms (simulated), then if `CONFIG.contactEndpoint` is empty do nothing else; if set, `fetch` POST JSON to it; finally replace the form with a success panel (a `--green` check icon and `تم إرسال رسالتك بنجاح، جزاكم الله خيرًا.`) with an outline button `إرسال رسالة أخرى` that restores the empty form. Error messages (default): `الاسم مطلوب`, `البريد الإلكتروني غير صحيح`, `رقم الجوال غير صحيح`, `الرسالة قصيرة جدًا`. Success/error region is `aria-live="polite"`.
+16. **Selections filter.** Chips (pill, 2.5rem tall, `--surface` with 2px `--amber-line` border; active: `--amber` fill, dark text) filter the grid by category. Non-matching cards get `hidden`; matching cards fade in `opacity 0→1` over 250ms. Opening `#/selections?cat={slug}` pre-selects that chip. Default active chip: `الكل`.
+17. **Scroll-to-top ring.** On scroll (passive, `requestAnimationFrame`): `progress = scrollY / (scrollHeight − innerHeight)`; the ring is an SVG circle with `stroke-dasharray = circumference` and `stroke-dashoffset = circumference × (1 − progress)`, `transform:rotate(-90deg)`; button visibility toggles at `scrollY ≥ 300` with a 250ms opacity transition. Click: `window.scrollTo({top:0, behavior:'smooth'})`.
+18. **Dark-mode details.** In dark theme the hero overlay stays the same; the nav and Belal band use the dark green tokens; cards use `--surface`; the footer uses `--forest`; line art uses the dark `--lineart`.
+
+## 7. Reduced motion and small screens
+
+- `@media (prefers-reduced-motion: reduce)`: reveal elements show immediately (no transform, no fade); all `transition` and `animation` durations become 0.01ms; page entrance off; carousel arrows scroll with `behavior:'auto'`; the book slider does not autoplay and its slide transition is 0ms; the toast appears and disappears without sliding; scroll-to-top jumps instantly; the card hover overlay appears without fade.
+- Below 1200px: the hamburger replaces the 9 links.
+- Below 640px: grids become 1 column; carousels show 85%-wide cards with a peek; the categories row scrolls horizontally with snap; About and the featured khutba stack; Next/Previous stack; the Belal banner stacks and centres and uses the 4rem band radius; section padding 3.5rem; hero heights as in section 5; the top bar shows the Hijri date only; the hero art is hidden.
+- `@media (hover:none)`: no card hover overlay and no button hover colour change.
+- All tap targets are at least 2.75rem; no horizontal page scroll at 360px width.
+
+## 8. Acceptance checklist
+
+1. At 1440×900 (root font-size 17px): the dark top bar (#25160A) shows the Hijri date on the right, a YouTube icon in the centre and the message on the left; under it a floating green (#317133) rounded nav bar sits over the hero with all 9 links in the order of section 5.0 and the active link in amber with an underline.
+2. At 1440×900 scrolling down keeps the green nav bar stuck 0.75rem from the top and adds a stronger shadow after 8px of scroll.
+3. At 1440×900 the Home hero has a dark overlay that is darker on the right, a white Amiri H1 and description aligned to the right, no button, and (if `heroArt` is set) amber art on the left.
+4. At 1440×900 Home sections appear in this order with alternating backgrounds: Hero, About (white), 5 arch category tiles (grey, mosque line art at the bottom), Khutab (white: featured latest + carousel), Book Explanations (grey, 3 cards + `المزيد`), Belal banner (green band with one small and three large rounded corners), Programs (white), Questions (grey), Selections (white), Contact form (grey), dark-green Footer. There is no Books section on Home.
+5. At 1440×900 each section header shows an amber mosque icon, a small eyebrow label and a large Amiri title, centred (About: aligned to the start).
+6. At 1440×900 every video card has an arch-shaped top image, an amber round date badge in its top-start corner, a title in Amiri, the date and a share button; book cards instead use rectangular covers with no badge.
+7. At 1440×900 the carousel shows 3 cards; clicking the "next" arrow moves exactly one card width plus the 1.75rem gap toward the left; the previous arrow is at 35% opacity before any scroll.
+8. At 1440×900 hovering a card fades in a green overlay with a ringed arrow circle over its image within 300ms; on touch emulation (`hover:none`) no overlay appears.
+9. At 1440×900 scrolling reveals each grid item with a 24px rise and fade, staggered 80ms per item (maximum 400ms), once only.
+10. At 1440×900 clicking a share button shows the toast `تم نسخ الرابط` for about 2.2s, copies the card's detail URL, and does not navigate.
+11. At 1440×900 a khutab detail page shows: video (leaf-shaped frame), title and date, a text card in Amiri, `السابق`/`التالي` buttons, the Belal banner, the Contact form, then the footer; on the oldest khutba `التالي` is disabled, on the newest `السابق` is disabled.
+12. At 1440×900 the Belal banner shows two amber pill buttons; `App Store` opens `https://apps.apple.com/eg/app/belal-%D8%A8%D9%84%D8%A7%D9%84/id6792458804` and `Google Play` opens the Play Store URL from `CONFIG`, each in a new tab.
+13. At 1440×900 the footer is dark green (#0F1D13) with a faint pattern, three columns with amber chevron links and an outlined amber YouTube circle, and a bottom copyright bar; no newsletter field exists.
+14. At 1440×900 after scrolling 300px a white circular scroll-to-top button with a green progress ring appears bottom-left (RTL end); the ring fills as the page scrolls and a click returns to the top.
+15. At 1024×768 (root about 16.6px) the nav shows the hamburger inside the green bar instead of the links; card grids show 3 columns; the carousel shows 3 cards.
+16. At 768×1024 grids show 2 columns, the carousel shows 2 cards, and About is stacked without overflow.
+17. At 390×844 (root 15px) the hamburger opens a drawer sliding in from the right in 300ms on a dark-green patterned panel with a 50% black backdrop; `Esc`, the backdrop and a link click all close it, and page scroll is locked while it is open.
+18. At 390×844 the Home hero is at least 28rem tall; the top bar shows the date only; the category tiles scroll horizontally with snap; every grid is 1 column; the carousel shows one card with the next peeking; there is no horizontal page scroll.
+19. At 390×844 submitting the Contact form empty shows the 4 Arabic error messages; with `abc` as the email it shows `البريد الإلكتروني غير صحيح`; with valid data the button shows `جارٍ الإرسال…` for about 600ms and then the success panel replaces the form.
+20. The Books Explain flow works across all 3 levels: list → series (4 video cards, with a Contact form) → video page (video, text, Next/Previous within that book, Belal banner, Contact form).
+21. On the Selections list, clicking a category chip hides the cards of other categories; opening `#/selections?cat=…` from a Home card pre-selects the matching chip.
+22. The Book Details hero is a slider with 3 slides, dots and arrows; it auto-advances every 5000ms, pauses on hover, and wraps from the last slide to the first. It also has: Overview, a 4-row publishing data table, a 6-item contents list, 3 related lesson cards, the Belal banner, the Contact form and the footer. There is no download button.
+23. Toggling the theme switches to dark colours (page background #101A13), persists after reload, and still works if `localStorage` throws.
+24. With `prefers-reduced-motion: reduce`: content is visible immediately without rise or fade, the slider does not autoplay, the carousel arrows jump without smooth scrolling, and scroll-to-top is instant.
+25. With `CONFIG.placeholderVideoId = ""` every video slot shows the placeholder with the `فيديو تجريبي` caption; with a valid 11-character ID the slot shows the YouTube thumbnail and a click loads the autoplaying `youtube-nocookie` iframe.
+26. With every `CONFIG.images` value empty, every image slot renders the green gradient placeholder with the pattern and an amber icon, with no broken-image icons.
+27. No search box, newsletter form, book download button, floating Belal button, hadith content, counters, prayer times, donation card, countdown or audio player appears anywhere.
+
+## Questions
+
+1. Message banner: what exact message text should sit in the top bar next to the Hijri date? (I used a default.)
+2. Hero art: do you have the amber calligraphy or decorative artwork for the right/left side of the hero (the template has a large one), or should the hero be text only?
+3. Which YouTube video ID should the placeholder videos use? (`CONFIG.placeholderVideoId` is empty.)
+4. Hijri calendar: Umm al-Qura (used here) or the Egyptian Dar al-Ifta calendar, which can differ by a day?
+5. Home, Book Explanations: should each of the 3 cards have its own `المزيد` button (used here) or only one section-level `المزيد` button?
+6. Selections: what are the real category names, and does "a card per option" on Home mean one card per category (used here)?
+7. Nav labels: is `الأسئلة والنقاشات` right for Questions, and should the Selections label be `مختارات` or `اخترنا لك`? Is the Questions position (between Programs and Selections) right?
+8. The theme has a scroll-to-top button with a progress ring; it is included as part of the theme. Should it stay?
+9. Dark mode is kept as an optional toggle (the original brief mentions a night mode), although the template has none. Keep it?
+10. Contact form: where should submissions go (email address or endpoint)? Until then no data leaves the page.
+11. About page: the university, timeline entries and bio text are not yet available; they show placeholders and em dashes.
+12. Belal: is there an official app icon and a one-line description to use in the banner? (A placeholder icon and `تطبيق إسلامي للجوال` are used.)
+13. Footer: should it include an email, phone or social accounts besides the YouTube channel? (None were provided.)
