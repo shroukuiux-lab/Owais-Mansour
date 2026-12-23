@@ -1707,6 +1707,41 @@
           : `src="${escHtml(raw)}"`;
         return `<img${cls} ${rawAttrs} alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr}${styleAttr}>`;
       }
+      function blogImg(file, alt, opts) {
+        const o = opts || {};
+        const raw = String(file || "").trim();
+        const clean = raw.replace(/^\/+/, "");
+        const m = clean.match(/^assets\/images\/(blog_[^/?#]+)\.jpe?g$/i);
+        const cls = o.className ? ` class="${escHtml(o.className)}"` : "";
+        const w = String(o.width || 480);
+        const h = String(o.height || 270);
+        const styleAttr = o.style ? ` style="${escHtml(o.style)}"` : "";
+        const isFirstHigh = Boolean(o.main) || (o.loading === "eager" && o.fetchpriority === "high");
+        const loading = isFirstHigh ? "eager" : "lazy";
+        const fpAttr = isFirstHigh ? ' fetchpriority="high"' : ' fetchpriority="low"';
+        if (m) {
+          const jpgSrc = `assets/images/${m[1]}.jpg`;
+          const webpSrc = `assets/images/opt/${m[1]}-640.webp`;
+          const sizes = o.sizes || "(max-width: 640px) 46vw, 300px";
+          const deferLocal = !o.main && loading === "lazy" && !pageLoadIdleDone && o.useDataSrc !== false;
+          const imgAttrs = deferLocal
+            ? `src="${LAZY_IMG_PX}" data-src="${escHtml(jpgSrc)}" data-srcset="${escHtml(webpSrc + " 640w")}" data-sizes="${escHtml(sizes)}"`
+            : `src="${escHtml(jpgSrc)}" srcset="${escHtml(webpSrc + " 640w")}" sizes="${escHtml(sizes)}"`;
+          return `<img${cls} ${imgAttrs} alt="${escHtml(alt || "")}" width="${escHtml(w)}" height="${escHtml(h)}" decoding="async" loading="${loading}"${fpAttr} referrerpolicy="no-referrer"${styleAttr} data-cover-img="1">`;
+        }
+        return ytThumbImg(raw || o.fallback || "", alt || "", {
+          fallback: o.fallback || "",
+          width: o.width || 480,
+          height: o.height || 270,
+          main: Boolean(o.main),
+          small: Boolean(o.small),
+          loading,
+          fetchpriority: isFirstHigh ? "high" : "low",
+          className: o.className || "",
+          style: o.style || "",
+          useDataSrc: o.useDataSrc
+        });
+      }
       function bindCoverFallbacks(root) {
         if (!root || !root.querySelectorAll) return;
         const applyFallback = (img) => {
@@ -2229,7 +2264,7 @@
         const arrowSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
         return `
           <a href="${escHtml(it.route)}" class="search-result-item${staggerClass}"${staggerStyle} role="option" id="search-opt-${rowIdx}" aria-selected="false" data-search-row data-search-link>
-            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, small: true, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb, useDataSrc: false }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { small: true, fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low", useDataSrc: false })}</div>
+            <div class="search-result-thumb">${it.filterKey === "explanations" ? expImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, small: true, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb, useDataSrc: false }) : it.filterKey === "blog" ? blogImg(it.thumb || it.fallbackThumb, it.title, { width: 480, height: 270, small: true, loading: "lazy", fetchpriority: "low", fallback: it.fallbackThumb, useDataSrc: false }) : ytThumbImg(it.thumb || it.fallbackThumb, it.title, { small: true, fallback: it.fallbackThumb, loading: "lazy", fetchpriority: "low", useDataSrc: false })}</div>
             <div class="search-result-body">
               <div class="search-result-title clamp clamp-2">${highlightMatchedTitle(it.title, tokens)}</div>
               ${metaHtml}
@@ -3206,7 +3241,7 @@
               ${stageInnerHtml}
             </div>
             <div class="book-card-title-wrap">
-              <h3 class="book-card-title clamp clamp-2"><a href="${escHtml(route)}">${escText(book.title)}</a></h3>
+              <h2 class="book-card-title clamp clamp-2"><a href="${escHtml(route)}">${escText(book.title)}</a></h2>
             </div>
             <div class="book-card-actions">
               <button type="button" class="share-btn book-share-btn" data-share-route="${escHtml(route)}" aria-label="مشاركة">${ICONS.share}</button>
@@ -4288,7 +4323,7 @@
               <span class="lesson-vcard-num" aria-hidden="true">${escHtml(arNumberFormat.format(lessonNumber))}</span>
             </div>
             <div class="lesson-vcard-body">
-              <h3 class="lesson-vcard-title clamp clamp-2">${escText(video.title)}</h3>
+              <h2 class="lesson-vcard-title clamp clamp-2">${escText(video.title)}</h2>
               <div class="lesson-vcard-footer">
                 <span class="lesson-vcard-date">
                   <span class="cal-icon" aria-hidden="true">${ICONS.calendar}</span>
@@ -4824,7 +4859,7 @@
               <span class="lesson-vcard-num" aria-hidden="true">${escHtml(arNumberFormat.format(itemNumber))}</span>
             </div>
             <div class="lesson-vcard-body">
-              <h3 class="lesson-vcard-title clamp clamp-2">${escText(video.title)}</h3>
+              <h2 class="lesson-vcard-title clamp clamp-2">${escText(video.title)}</h2>
               <div class="lesson-vcard-footer">
                 <span class="lesson-vcard-date">
                   <span class="cal-icon" aria-hidden="true">${ICONS.calendar}</span>
@@ -5241,14 +5276,15 @@
           ? `style="--enter-delay:${staggerDelay}ms"`
           : `style="transition-delay:${staggerDelay}ms"`;
 
+        const isFirstCard = !isPageSwap && index === 0;
         return `
           <a href="${escHtml(route)}" class="article-vcard ${motionClass}" ${motionStyle}>
             <div class="article-vcard-media">
-              ${renderMediaImg(article.thumb, resolvedFallback, article.title)}
+              ${blogImg(article.thumb, article.title, { fallback: resolvedFallback, loading: isFirstCard ? "eager" : "lazy", fetchpriority: isFirstCard ? "high" : "low" })}
               ${badgeHtml}
             </div>
             <div class="article-vcard-body">
-              <h3 class="article-vcard-title clamp clamp-2">${escText(article.title)}</h3>
+              <h2 class="article-vcard-title clamp clamp-2">${escText(article.title)}</h2>
               <p class="article-vcard-excerpt clamp clamp-1">${escText(article.excerpt)}</p>
               <div class="article-vcard-footer">
                 <span class="article-vcard-time" aria-label="${escHtml(`مدة القراءة: ${readingTimeLabel}`)}">
@@ -5330,7 +5366,7 @@
           <a href="${escHtml(route)}" class="article-card article-card--featured reveal" style="transition-delay:${delay}ms">
             <div class="article-card-media">
               <div class="article-card-media-frame">
-                ${renderMediaImg(article.thumb, resolvedFallback, article.title)}
+                ${blogImg(article.thumb, article.title, { fallback: resolvedFallback, loading: "lazy", fetchpriority: "low" })}
               </div>
               ${badgeHtml}
             </div>
@@ -5362,7 +5398,7 @@
           <a href="${escHtml(route)}" class="article-card article-card--small reveal" style="transition-delay:${delay}ms">
             <div class="article-card-media">
               <div class="article-card-media-frame">
-                ${renderMediaImg(article.thumb, resolvedFallback, article.title)}
+                ${blogImg(article.thumb, article.title, { fallback: resolvedFallback, loading: "lazy", fetchpriority: "low" })}
               </div>
             </div>
             <div class="article-card-body">
@@ -5423,7 +5459,7 @@
           <article class="lesson-card reveal" style="transition-delay:${delay}ms" data-card-route="${escHtml(route)}">
             <div class="lesson-card-media">
               <div class="lesson-card-media-frame lesson-card-media-frame--clean">
-                ${renderMediaImg(rel.thumb, resolvedFallback, rel.title)}
+                ${blogImg(rel.thumb, rel.title, { fallback: resolvedFallback, loading: "lazy", fetchpriority: "low" })}
               </div>
             </div>
             <div class="lesson-card-body">
@@ -5525,7 +5561,7 @@
                   <div class="book-detail-mockup-wrap blog-hero-visual-wrap">
                     <span class="book-detail-glow" aria-hidden="true"></span>
                     <figure class="blog-hero-frame r-leaf">
-                      ${renderMediaImg(featuredSrc, featuredFallback, article.title)}
+                      ${blogImg(featuredSrc, article.title, { fallback: featuredFallback, main: true, loading: "eager", fetchpriority: "high", sizes: "(max-width: 640px) 100vw, 640px" })}
                     </figure>
                   </div>
                 </div>
@@ -5537,7 +5573,7 @@
                 <div class="book-detail-layout">
                   <div class="book-detail-primary">
                     <figure class="blog-primary-media reveal">
-                      ${renderMediaImg(featuredSrc, featuredFallback, article.title)}
+                      ${blogImg(featuredSrc, article.title, { fallback: featuredFallback, loading: "lazy", fetchpriority: "low", sizes: "(max-width: 640px) 100vw, 640px" })}
                     </figure>
                     <article class="book-content-card reveal">
                       <div class="blog-article-body">
