@@ -303,10 +303,10 @@
         const styleAttr = o.style ? ` style="${escHtml(o.style)}"` : "";
         const w = o.width || 480;
         const h = o.height || 270;
-        const isFirstHigh = o.loading === "eager" && o.fetchpriority === "high";
+        const isFirstHigh = Boolean(o.main) || (o.loading === "eager" && o.fetchpriority === "high");
         const loading = isFirstHigh ? "eager" : "lazy";
-        const deferInitial = loading === "lazy" && !isDataUri && !pageLoadIdleDone && o.useDataSrc !== false;
-        const useLazySwap = deferInitial || (loading === "lazy" && !isDataUri && Boolean(o.useDataSrc));
+        const deferInitial = !o.main && loading === "lazy" && !isDataUri && !pageLoadIdleDone && o.useDataSrc !== false;
+        const useLazySwap = deferInitial || (!o.main && loading === "lazy" && !isDataUri && Boolean(o.useDataSrc));
         const srcAttr = useLazySwap
           ? `src="${LAZY_IMG_PX}" data-src="${escHtml(primary)}"`
           : `src="${escHtml(primary)}"`;
@@ -1647,11 +1647,11 @@
         const cls = o.className ? ` class="${escHtml(o.className)}"` : "";
         const w = String(o.width || 480);
         const h = String(o.height || 270);
-        const isFirstHigh = o.loading === "eager" && o.fetchpriority === "high";
+        const isFirstHigh = Boolean(o.main) || (o.loading === "eager" && o.fetchpriority === "high");
         const loading = isFirstHigh ? "eager" : "lazy";
         const fpAttr = isFirstHigh ? ' fetchpriority="high"' : ' fetchpriority="low"';
         const styleAttr = o.style ? ` style="${escHtml(o.style)}"` : "";
-        const deferLocal = loading === "lazy" && !raw.startsWith("data:") && !pageLoadIdleDone && o.useDataSrc !== false;
+        const deferLocal = !o.main && loading === "lazy" && !raw.startsWith("data:") && !pageLoadIdleDone && o.useDataSrc !== false;
         if (localMatch) {
           const srcset = `assets/aistudio/opt/${localMatch[1]}-360.webp 360w, assets/aistudio/opt/${localMatch[1]}-720.webp 720w`;
           const sizes = o.sizes || "(max-width: 640px) 90vw, 330px";
@@ -1666,6 +1666,7 @@
             className: o.className || "",
             width: o.width || 480,
             height: o.height || 270,
+            main: Boolean(o.main),
             loading: isFirstHigh ? "eager" : "lazy",
             fetchpriority: isFirstHigh ? "high" : "low",
             style: o.style || "",
@@ -1885,15 +1886,17 @@
         const posterFallback = demoArt(seed || 1, "video");
         const rawPosterSrc = customPoster || (videoId ? ytThumbUrl(videoId) : posterFallback);
         const posterStyle = isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "";
-        const isFirstHigh = Boolean(imgOpts && imgOpts.loading === "eager" && imgOpts.fetchpriority === "high");
+        const isMain = Boolean(imgOpts && imgOpts.main);
+        const isFirstHigh = isMain || Boolean(imgOpts && imgOpts.loading === "eager" && imgOpts.fetchpriority === "high");
         const loading = isFirstHigh ? "eager" : "lazy";
         const fetchpriority = isFirstHigh ? "high" : "low";
         const posterImgHtml = useExpImg
-          ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, loading, fetchpriority, fallback: posterFallback, style: posterStyle })
+          ? expImg(rawPosterSrc, title || "فيديو", { width: 480, height: 270, main: isMain, loading, fetchpriority, fallback: posterFallback, style: posterStyle })
           : ytThumbImg(rawPosterSrc, title || "فيديو", {
               fallback: posterFallback,
               width: 480,
               height: 270,
+              main: isMain,
               loading,
               fetchpriority,
               style: posterStyle
@@ -4184,7 +4187,7 @@
               { label: "التاريخ", value: formatGregorian(item.date) || "—" },
               { label: "المدة", value: durationText }
             ],
-            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "video"), loading: "eager", fetchpriority: "high" })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "video"), main: true, loading: "eager", fetchpriority: "high" })}</div>`,
             primaryMediaHtml: renderVideoHTML(item.video, item.title, "reveal", item.seed, false),
             textTitle: "نص الخطبة",
             paragraphs: item.text,
@@ -4331,7 +4334,7 @@
               { label: "القسم", value: "شروحات الكتب" }
             ],
             useExpImg: true,
-            mediaHtml: `<div class="detail-media-box">${expImg(video.thumb || demoArt(video.seed || 1, "arch"), video.title, { width: 480, height: 270, loading: "eager", fetchpriority: "high", fallback: video.fallbackThumb || demoArt(video.seed || 1, "arch") })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${expImg(video.thumb || demoArt(video.seed || 1, "arch"), video.title, { width: 480, height: 270, main: true, loading: "eager", fetchpriority: "high", fallback: video.fallbackThumb || demoArt(video.seed || 1, "arch") })}</div>`,
             primaryMediaHtml: renderVideoHTML(video.video, video.title, "reveal", video.seed, false, false, "", false, true),
             textTitle: "نص الشرح",
             paragraphs: video.text,
@@ -4917,7 +4920,7 @@
               title: playlist.title,
               chips: [{ label: "القسم", value: "مختارات" }],
               shareRoute: `/selections/${playlist.id}/${videoId}`,
-              mediaHtml: `<div class="detail-media-box">${ytThumbImg(playlist.realCover || playlist.cover, playlist.title, { fallback: playlist.fallbackThumb, loading: "eager", fetchpriority: "high" })}</div>`,
+              mediaHtml: `<div class="detail-media-box">${ytThumbImg(playlist.realCover || playlist.cover, playlist.title, { fallback: playlist.fallbackThumb, main: true, loading: "eager", fetchpriority: "high" })}</div>`,
               primaryMediaHtml: `<div class="video-box reveal" aria-busy="true"></div>`,
               textTitle: "",
               paragraphs: [],
@@ -4957,7 +4960,7 @@
               { label: "القسم", value: "مختارات" }
             ],
             shareRoute: `/selections/${playlist.id}/${video.id}`,
-            mediaHtml: `<div class="detail-media-box">${ytThumbImg(video.youtubeId || video.video || video.thumbnail || video.thumb, video.title, { fallback: video.fallbackThumb, width: 480, height: 270, loading: "eager", fetchpriority: "high", style: `width:100%;height:100%;aspect-ratio:16/9;${video.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "object-fit:cover;object-position:center;"}` })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(video.youtubeId || video.video || video.thumbnail || video.thumb, video.title, { fallback: video.fallbackThumb, width: 480, height: 270, main: true, loading: "eager", fetchpriority: "high", style: `width:100%;height:100%;aspect-ratio:16/9;${video.isShort ? "object-fit:contain;object-position:center;background:#3E2A1E;" : "object-fit:cover;object-position:center;"}` })}</div>`,
             primaryMediaHtml: embedHtml,
             textTitle: (video.description && video.description.trim()) ? "وصف الفيديو" : "", paragraphs: (video.description && video.description.trim()) ? [video.description] : [],
             asideTitle: "المزيد من هذه القائمة",
@@ -5061,7 +5064,7 @@
               { label: "المدة", value: durationText },
               { label: "القسم", value: parentLabel || "—" }
             ],
-            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "arch"), loading: "eager", fetchpriority: "high" })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "arch"), main: true, loading: "eager", fetchpriority: "high" })}</div>`,
             primaryMediaHtml: renderVideoHTML(item.video, item.title, "reveal", item.seed, false),
             textTitle,
             paragraphs: item.text,
@@ -5105,7 +5108,7 @@
               { label: "المدة", value: durationText },
               { label: "القسم", value: "البرامج" }
             ],
-            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "arch"), loading: "eager", fetchpriority: "high" })}</div>`,
+            mediaHtml: `<div class="detail-media-box">${ytThumbImg(item.thumb, item.title, { fallback: demoArt(item.seed || 1, "arch"), main: true, loading: "eager", fetchpriority: "high" })}</div>`,
             primaryMediaHtml: renderVideoHTML(item.video, item.title, "reveal", item.seed, false),
             textTitle: "نص البرنامج",
             paragraphs: item.text,
@@ -5729,6 +5732,7 @@
         let isHovered = false;
         let isFocused = false;
         let allCards = origCards.slice();
+        let lastMetrics = null;
 
         function getMetrics() {
           const w = window.innerWidth;
@@ -5799,11 +5803,11 @@
           ).join("");
         }
 
-        function updateDots() {
+        function updateDots(knownVisibleCards) {
           const dots = dotsWrap.children;
           const count = dots.length;
           if (!count) return;
-          const { visibleCards } = getMetrics();
+          const visibleCards = knownVisibleCards || (lastMetrics ? lastMetrics.visibleCards : getMetrics().visibleCards);
           const active = isPaged
             ? Math.floor((index % origCount) / visibleCards) % count
             : (index % origCount) % count;
@@ -5838,10 +5842,10 @@
 
         function advance() {
           if (!isCarousel || reducedMotion || document.hidden || isHovered || isFocused) return;
+          const { visibleCards, step } = lastMetrics || getMetrics();
           if (index >= origCount) {
             snapToZero();
           }
-          const { visibleCards, step } = getMetrics();
           if (isPaged) {
             const nextIdx = index + visibleCards;
             index = nextIdx >= origCount ? origCount : nextIdx;
@@ -5849,24 +5853,24 @@
             index += 1;
           }
           track.style.transform = `translateX(${index * step}px)`;
-          updateDots();
+          updateDots(visibleCards);
         }
 
         function goTo(targetIdx) {
           if (!isCarousel || reducedMotion) return;
           const count = dotsWrap.children.length;
           if (!count) return;
+          const { visibleCards, step } = lastMetrics || getMetrics();
           const nextPage = Math.max(0, Math.min(Number(targetIdx) || 0, count - 1));
           stopTimer();
           if (index >= origCount) {
             snapToZero();
           }
-          const { visibleCards, step } = getMetrics();
           index = isPaged
             ? Math.min(nextPage * visibleCards, Math.max(0, origCount - visibleCards))
             : nextPage;
           track.style.transform = `translateX(${index * step}px)`;
-          updateDots();
+          updateDots(visibleCards);
           if (!isHovered && !isFocused && !document.hidden) {
             scheduleResume();
           }
@@ -5898,13 +5902,14 @@
         function setupLayout(useDelay) {
           stopTimer();
           const m = getMetrics();
+          lastMetrics = m;
           isCarousel = origCount > m.visibleCards;
           track.classList.toggle("is-static", !isCarousel);
           buildClones(m.visibleCards);
           applyCardWidths(m.cardWidth);
           buildDots(m.visibleCards);
           snapToZero();
-          updateDots();
+          updateDots(m.visibleCards);
           if (isCarousel && !reducedMotion) {
             startTimer(useDelay);
           }
@@ -6890,9 +6895,9 @@ function initQaHomeCarousel(root) {
           const goToPage = (idx) => {
             const targetPage = ((idx % pageCount) + pageCount) % pageCount;
             const targetCard = cards[targetPage * perPage];
+            const delta = targetCard ? targetCard.getBoundingClientRect().right - grid.getBoundingClientRect().right : 0;
             setActive(targetPage);
             if (!targetCard) return;
-            const delta = targetCard.getBoundingClientRect().right - grid.getBoundingClientRect().right;
             grid.scrollBy({ left: delta, behavior: reduced ? "auto" : "smooth" });
           };
           const onPrev = () => goToPage(activePage - 1);
@@ -7093,10 +7098,12 @@ function initQaHomeCarousel(root) {
             history.replaceState(null, "", nextHash);
           } catch {}
           if (archiveSection) {
-            const top = archiveSection.getBoundingClientRect().top + window.scrollY - 88;
-            if (window.scrollY > top + 120) {
-              window.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
-            }
+            requestAnimationFrame(() => {
+              const top = archiveSection.getBoundingClientRect().top + window.scrollY - 88;
+              if (window.scrollY > top + 120) {
+                window.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+              }
+            });
           }
         }
 
@@ -7212,10 +7219,12 @@ function initQaHomeCarousel(root) {
             if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
             updateHash();
             if (scrollControlsInitialized) scheduleRefreshScrollMax();
-            const top = archiveSection.getBoundingClientRect().top + window.scrollY - 88;
-            if (window.scrollY > top + 120) {
-              window.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
-            }
+            requestAnimationFrame(() => {
+              const top = archiveSection.getBoundingClientRect().top + window.scrollY - 88;
+              if (window.scrollY > top + 120) {
+                window.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+              }
+            });
           }
 
           if (prevBtn) prevBtn.addEventListener("click", () => goToPage(currentPage - 1));
@@ -7503,16 +7512,6 @@ function initQaHomeCarousel(root) {
 
           function measureFirstFour() {
             if (topItems.length < 5) return;
-            const firstRect = topItems[0].getBoundingClientRect();
-            const fourthRect = topItems[3].getBoundingClientRect();
-            const cs = getComputedStyle(scroller);
-            const padBlock = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-            let spanHeight = (fourthRect.bottom - firstRect.top) + padBlock;
-            if (!(spanHeight > 0)) {
-              for (let i = 0; i < 4; i++) {
-                spanHeight += topItems[i].getBoundingClientRect().height;
-              }
-            }
             scroller.style.maxHeight = "";
             wrap.classList.remove("has-top-fade", "has-bottom-fade");
           }
